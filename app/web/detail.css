@@ -73,6 +73,8 @@
 .detail-dl dt { color: var(--muted); white-space: nowrap; }
 .detail-dl dd { margin: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 14px; font-variant-numeric: tabular-nums; }
 .detail-facet { min-height: 0; max-width: 100%; color: var(--ink); overflow-wrap: anywhere; text-align: left; text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+.detail-series { overflow-wrap: anywhere; }
+.detail-held { color: var(--muted); }
 .detail-facet:hover, .detail-facet.on, button.detail-cast-chip:hover { color: var(--accent); }
 .detail-facet.on { font-weight: 600; }
 .detail-sec { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }

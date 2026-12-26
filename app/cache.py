@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
+from .diskpaths import disk_path
 from .files import load_json, save_json
 
 ASK_AGAIN_DAYS = 7  # a source that did not know a film may know it later
@@ -20,12 +21,14 @@ class FileFacts:
 
     def get(self, kind: str, path: str, read: Callable[[str], Any]) -> Any:
         try:
-            st = os.stat(path)
+            st = os.stat(disk_path(path))
         except OSError:
             return old[2] if isinstance(old := self.kept.get(f"{kind}:{path}"), list) and len(old) == 3 and self.away(path) else None
         key, stamp = f"{kind}:{path}", [st.st_size, st.st_mtime_ns]
         old = self.used.get(key) or self.kept.get(key)
-        if not (isinstance(old, list) and len(old) == 3 and old[:2] == stamp):
+        # An NFO cached before series were read needs one fresh read when the disk is back.
+        current = isinstance(old, list) and len(old) == 3 and old[:2] == stamp
+        if not current or (kind == "nfo" and isinstance(old[2], dict) and "code" in old[2] and "series" not in old[2]):
             old, self.news = [*stamp, read(path)], True
         self.used[key] = old
         return old[2]

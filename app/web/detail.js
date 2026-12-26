@@ -57,6 +57,7 @@ function _simIndex() {
     for (const g of t.own_tags || []) seen.add('f:' + g);
     for (const k of seen) df[k] = (df[k] || 0) + 1;
   }
+  const common = new Set(Object.keys(df).filter(k => N > 2 && df[k] >= .9 * N));  // what nearly every film has makes no two of them alike
   const idf = k => Math.log((N + 1) / ((df[k] || 0) + 1)) + 1;
   const vecs = new Map(), actSets = new Map();
   for (const t of found) {
@@ -65,6 +66,7 @@ function _simIndex() {
     const seen = new Set();
     for (const g of t.genres || []) seen.add('g:' + g);
     for (const g of t.own_tags || []) seen.add('f:' + g);
+    for (const k of common) seen.delete(k);
     for (const k of seen) { const v = idf(k); w[k] = v; sq += v * v; }
     vecs.set(t.code, { w, keys: [...seen], norm: Math.sqrt(sq) || 1 });
     const aKeys = new Set();
@@ -115,6 +117,7 @@ function _scoreSimilar(target) {
       score += 2.2 + 0.8 * Math.min(sharedActs - 1, 2);
       reasons.unshift('同女優');
     }
+    if (target.series && c.series === target.series) { score += 6; reasons.unshift('同系列'); }  // more than all tags alike
     // 3. Shared director(s) (+1.6)
     if (tDirs.size && (c.directors || []).some(d => tDirs.has(d))) {
       score += 1.6;
@@ -219,7 +222,7 @@ function renderDetailSheet(code, sourceTab = 'library', stack = [code], draw = f
   const { t, lib } = detailRecord(code);
   const url = safeUrl(t.url) || codeUrl(code);
   const extLabel = !t.url ? 'JavDB' : isFc2(code) ? 'FC2 頁面' : '來源頁';
-  const f = sourceTab === 'analysis' ? anaState() : { tags: state.libTags, maker: state.libMaker, label: state.libLabel, director: state.libDirector };
+  const f = sourceTab === 'analysis' ? anaState() : { tags: state.libTags, maker: state.libMaker, label: state.libLabel, series: state.libSeries, director: state.libDirector };
   const activeTagSet = f.tags || new Set(), activeMaker = f.maker, activeLabel = f.label, activeDir = f.director;
   // Cover: full spread (t.cover) without right-crop, falling back to t.thumb
   const coverSrc = t.cover || t.thumb || '';
@@ -269,6 +272,13 @@ function renderDetailSheet(code, sourceTab = 'library', stack = [code], draw = f
   }
   if (t.label) {
     rows.push(`<dt class="made-by">廠牌</dt><dd class="made-by"><button type="button" class="detail-facet${activeLabel === t.label ? ' on' : ''}" data-detail-facet="label" data-detail-val="${esc(t.label)}" title="篩選廠牌：${esc(t.label)}">${esc(t.label)}</button></dd>`);
+  }
+  if (t.series) {
+    // Many series have one film here: a press would lead to nothing but the film he is looking at
+    const held = (D.library || []).filter(r => byCode[r.code]?.series === t.series), others = held.some(r => r.code !== code);
+    rows.push(`<dt class="made-by">系列</dt><dd class="made-by">${others
+      ? `<button type="button" class="detail-facet${f.series === t.series ? ' on' : ''}" data-detail-facet="series" data-detail-val="${esc(t.series)}" title="篩選系列：${esc(t.series)}">${esc(t.series)}</button><span class="detail-held">${held.length} 部</span>`
+      : `<span class="detail-series">${esc(t.series)}</span>`}</dd>`);
   }
   if (t.directors && t.directors.length) {
     rows.push(`<dt class="made-by">導演</dt><dd class="made-by">${t.directors.map(d => `<button type="button" class="detail-facet${activeDir === d ? ' on' : ''}" data-detail-facet="director" data-detail-val="${esc(d)}" title="篩選導演：${esc(d)}">${esc(d)}</button>`).join('')}</dd>`);

@@ -3,6 +3,7 @@ http://127.0.0.1:<port>/ alone."""
 from pathlib import Path
 
 from . import folders, update
+from .diskpaths import disk_path
 from .downloads import Downloads
 from .library import Library, Page
 from .phones import Door
@@ -74,7 +75,7 @@ class Desk(Handler):
         path = next((Path(c.files[0].path) for c in film.copies if which in ("", c.files[0].path)), None)
         if not path:
             raise ValueError("找不到這個版本，請重新掃描")
-        if not path.exists():
+        if not disk_path(path).exists():
             raise Refused(404, GONE)
         folders.show(path, play=wish.get("file") is True)
         return {"ok": True}

@@ -17,7 +17,7 @@ function anaState() {
   if (!state.ana) {
     state.ana = {
       yearMin: null, yearMax: null,
-      maker: null, label: null, director: null,
+      maker: null, label: null, series: null, director: null,
       actresses: new Set(), tags: new Set(),
       runtime: null, added: null, sub: null, watch: null,
       addedMode: 'month', unwatchedSort: 'count', ratingTab: 'actress',
@@ -116,6 +116,7 @@ function anaMatchRow(rec, f, opts = {}) {
   }
   if (f.maker && rec.maker !== f.maker) return false;
   if (f.label && rec.label !== f.label) return false;
+  if (f.series && rec.t.series !== f.series) return false;
   if (f.director && !rec.directorSet.has(f.director)) return false;
   if (f.actresses?.size) {
     for (const a of f.actresses) if (!rec.actressSet.has(a)) return false;
@@ -133,7 +134,7 @@ function anaMatchRow(rec, f, opts = {}) {
   if (f.watch && libWatchOf(WATCH[rec.code]) !== f.watch) return false;
   if (state.q) {
     const t = rec.t;
-    if (!matchQ(rec.code, t.title, t.title_zh, t.maker, t.label, rec.directors.join(' '),
+    if (!matchQ(rec.code, t.title, t.title_zh, t.maker, t.label, t.series, rec.directors.join(' '),
       (t.actresses || []).map(a => (a.kanji || '') + ' ' + (a.romaji || '')).join(' '), libGenresSearch(t.genres))) {
       return false;
     }
@@ -143,7 +144,7 @@ function anaMatchRow(rec, f, opts = {}) {
 function anaHasFilters(f = anaState()) {
   return !!(
     (f.yearMin != null && f.yearMax != null) ||
-    f.maker || f.label || f.director ||
+    f.maker || f.label || f.series || f.director ||
     f.actresses?.size || f.tags?.size ||
     f.runtime || f.added || f.sub || f.watch ||
     String(state.q || '').trim()

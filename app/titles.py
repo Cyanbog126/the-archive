@@ -1,6 +1,6 @@
 """What is known about one film. Every source answers in the same form (`Details`, a plain dict); merge() makes one out of several.
 
-Details: title, title_zh, release (YYYY-MM-DD), runtime (minutes), maker, label, directors [str], genres [str, Japanese], cast [{name, kana, romaji, photo, id}],
+Details: title, title_zh, release (YYYY-MM-DD), runtime (minutes), maker, label, series, directors [str], genres [str, Japanese], cast [{name, kana, romaji, photo, id}],
 cover (the whole jacket: back, spine, front), thumb (the front or a small picture), gallery, url, own_tags [str]. What a source does not know is left out or empty.
 """
 import re
@@ -48,6 +48,7 @@ def from_r18(full: dict) -> Details:
     return {
         "title": full.get("title_ja") or "", "release": full.get("release_date") or "", "runtime": full.get("runtime_mins") or 0,
         "maker": full.get("maker_name_ja") or "", "label": (full.get("label_name_ja") or "").strip(),
+        "series": (full.get("series_name_ja") or "").strip(),
         "directors": list(dict.fromkeys(n for d in full.get("directors") or [] if (n := (d.get("name_kanji") or d.get("name_romaji") or "").strip()))),
         "genres": [c["name_ja"] for c in full.get("categories") or [] if c.get("name_ja")],
         "cast": [{"name": a.get("name_kanji") or a.get("name_romaji") or "?", "kana": a.get("name_kana") or "", "romaji": a.get("name_romaji") or "",

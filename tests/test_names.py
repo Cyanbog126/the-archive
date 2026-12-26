@@ -82,3 +82,35 @@ def test_the_folder_says_which_copy_it_is():
 
 def test_a_code_somebody_typed_and_what_the_name_says_besides():
     assert tidy(named("GROVE-1", PurePosixPath("夏天 4K 中字 CD2.mp4")), "夏天 4K 中字 CD2") == "GROVE-1-C-4K-CD2"
+
+
+@pytest.mark.parametrize("text", ["XXX-AV-22802", "xxx_av_22802", "xxx av 22802"])
+def test_a_compound_code_keeps_its_prefix_even_when_only_the_shorter_one_is_known(text):
+    from app.names import typed
+
+    result = read(text + "-CD2", known={"AV-22802"}.__contains__)
+    assert (result.code, result.sure, result.part) == ("XXX-AV-22802", True, 2)
+    assert typed(text) == "XXX-AV-22802"
+    assert tidy(result, text + "-CD2").startswith("XXX-AV-22802")
+
+
+def test_the_same_digits_can_still_belong_to_another_label():
+    assert read("AV-22802").code == "AV-22802"
+    assert read("XXX-AV-22802 AV-54321", known={"AV-54321"}.__contains__).code == "AV-54321"
+    assert read("ABC-123-PT-02").part == 2
+    assert read("PT-71") is None
+
+
+@pytest.mark.parametrize("said, code", [
+    ("ABC-DE-123", "ABC-DE-123"), (" abc_de_0123 ", "ABC-DE-0123"), ("xxx-av-123", "XXX-AV-123"), ("R-SDMS-123", "R-SDMS-123"),
+    # the way of writing is still tidied, and what is no part of a code goes
+    ("abp00123", "ABP-123"), ("ABC-123-C", "ABC-123"), ("FHD-ABC-123", "ABC-123"), ("fc2-ppv-1234567", "FC2-PPV-1234567"), ("heyzo-hd-1234", "HEYZO-1234"),
+    ("tokyo-hot-123", "TOKYO-HOT-0123"), ("mkd-s85", "MKD-S85"), ("PT-71", "PT-71"), ("holiday", "")])
+def test_a_typed_code_with_two_words_stays_whole(said, code):
+    from app.names import typed
+
+    assert typed(said) == code
+
+
+def test_in_the_name_of_a_file_the_first_word_may_be_anything():
+    assert read("holiday-ABC-123").code == "ABC-123"

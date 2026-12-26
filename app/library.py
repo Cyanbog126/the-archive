@@ -15,6 +15,7 @@ from pathlib import Path
 
 from . import config, namesakes, nfo, page, pictures, subtitles, titles, works
 from .cache import Answers, FileFacts
+from .diskpaths import disk_path
 from .files import load_json, load_own, save_json
 from .measure import measure
 from .names import typed
@@ -416,7 +417,7 @@ class Library:
         """First what is on this computer, then the page, then the web sites for what is still missing, then the page again."""
         settings, films, found = self.settings, self.result.films, {}
         self.job = {**self.job, "state": "look", "total": len(films), "done": 0}
-        away = self.result.unreadable + tuple(root for root in settings.folders if not os.path.isdir(root))
+        away = self.result.unreadable + tuple(root for root in settings.folders if not os.path.isdir(disk_path(root)))
         self.facts.away = lambda path: _inside(path, away)
         for film in films:
             found[film.code] = self._offline(film)
@@ -599,7 +600,7 @@ def _like(key: str) -> str:
 
 def _there(path: str) -> bool:
     """Older versions kept only the name of a file, which lies nowhere."""
-    return os.path.isabs(path) and os.path.lexists(path)
+    return os.path.isabs(path) and os.path.lexists(disk_path(path))
 
 
 def _picture_url(code: str, kind: str, path: str) -> str:

@@ -2,6 +2,8 @@
 import re
 from pathlib import Path
 
+from .diskpaths import disk_path
+
 KINDS = (".srt", ".vtt", ".ass", ".ssa")
 _BEGIN, _END = r"(?:^|[._\- \[(])", r"[\])\s]*(?:[._ ]?\(?\d\)?)?$"  # as a word of its own at the end, perhaps with the number of a second one behind it
 IN_NAME = (  # what stands at the end first: "中文字幕.ja" is Japanese
@@ -49,7 +51,7 @@ def language(path: Path) -> str:
         if pattern.search(stem):
             return answer
     try:
-        with path.open("rb") as f:
+        with disk_path(path).open("rb") as f:
             text = decode(f.read(SAMPLE))
     except OSError:
         return ""
@@ -66,7 +68,7 @@ def _ass_time(value: str) -> str:
 
 
 def to_vtt(path: Path) -> str:
-    with path.open("rb") as f:
+    with disk_path(path).open("rb") as f:
         body = f.read(MOST_BYTES + 1)
         if len(body) > MOST_BYTES:
             raise ValueError("字幕超過 8 MiB，無法載入")

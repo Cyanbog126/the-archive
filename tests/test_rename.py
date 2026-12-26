@@ -426,3 +426,18 @@ def test_the_library_is_the_same_afterwards(shelf, disk, seed):
     if offered:
         one.undo()
     assert disk.files() == before
+
+
+def test_a_typed_code_with_two_words_lasts_through_a_new_name_and_back(shelf, disk):
+    disk.film("ABC-DE-123 old name.mp4"), disk.film("DE-124.mp4")
+    one = shelf()
+    assert "DE-123" in one.library.films  # what the name alone says
+    assert one.library.name_files("abc-de-123", film="DE-123") == "ABC-DE-123"
+    one.look()
+    assert set(one.library.films) == {"ABC-DE-123", "DE-124"}
+    assert one.do("ABC-DE-123")["films"] == 1 and "ABC-DE-123.mp4" in one.names()
+    one.look()
+    assert set(one.library.films) == {"ABC-DE-123", "DE-124"}
+    assert one.undo()["films"] == 1 and "ABC-DE-123 old name.mp4" in one.names()
+    one.look()
+    assert set(one.library.films) == {"ABC-DE-123", "DE-124"}

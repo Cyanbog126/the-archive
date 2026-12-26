@@ -79,6 +79,14 @@ function playerMarksHtml(marks, parts) {
     <span class="player-mark-note">${esc(m.kind === 'issue' ? '有問題' : '精華')}${m.note ? ' · ' + esc(m.note) : ''}</span>
     <button class="player-action" type="button" data-player-unmark="${esc(m.id)}" aria-label="移除 ${esc(watchTime(m.t))} 的標記">✕</button></div>`).join('');
 }
+// The part ▶ begins with: where he was, behind a part he saw to its end the next one, and after the whole film the first
+const PART_OVER_S = 5;
+function partToPlay(code, parts) {
+  const { part, pos = 0, dur = 0 } = WATCH[code] || {};
+  if (!Number.isInteger(part) || part < 1 || part > parts) return 1;
+  if (part === parts) return dur > 0 && pos >= Math.max(dur - 60, dur * .9) ? 1 : part;
+  return dur > PART_OVER_S && pos >= dur - PART_OVER_S ? part + 1 : part;
+}
 function setupPlayerWatch(box, v, code, partNumber, parts, switchPart) {
   const multipart = parts > 1;
   const resume = box.querySelector('.player-resume'), form = box.querySelector('.player-issue'), input = form.querySelector('input');
@@ -146,7 +154,7 @@ function setupPlayerWatch(box, v, code, partNumber, parts, switchPart) {
     const { pos, dur, part = 1 } = WATCH[code] || {};
     // The legacy URL used the largest file, which may have been a later part.
     if (partNumber() === part && (!multipart || Math.abs(dur - v.duration) < 1) &&
-        pos >= 30 && pos < dur - 60 && pos < v.duration) {
+        pos >= 30 && pos < dur - (part < parts ? PART_OVER_S : 60) && pos < v.duration) {
       v.currentTime = pos;
       if (v.duration === dur) lastProgress = `${part}/${pos}/${dur}`;  // the restored position was already saved
       resume.querySelector('span').textContent = `從 ${watchTime(pos)} 接著播`;

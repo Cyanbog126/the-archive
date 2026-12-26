@@ -60,6 +60,7 @@ function renderAnaFilterBar(agg, f) {
   }
   if (f.maker) chips.push(`<button type="button" class="chip on" data-ana-rm="maker" title="移除片商篩選">片商：${esc(f.maker)} ✕</button>`);
   if (f.label) chips.push(`<button type="button" class="chip on" data-ana-rm="label" title="移除廠牌篩選">廠牌：${esc(f.label)} ✕</button>`);
+  if (f.series) chips.push(`<button type="button" class="chip on" data-ana-rm="series" title="移除系列篩選">系列：${esc(f.series)} ✕</button>`);
   if (f.director) chips.push(`<button type="button" class="chip on" data-ana-rm="director" title="移除導演篩選">導演：${esc(f.director)} ✕</button>`);
   for (const a of f.actresses) {
     chips.push(`<button type="button" class="chip on" data-ana-rm="actress" data-ana-rm-val="${esc(a)}" title="移除女優篩選">女優：${esc(a)} ✕</button>`);

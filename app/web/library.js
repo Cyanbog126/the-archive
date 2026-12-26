@@ -168,6 +168,7 @@ const libGenresSearch = gs => (gs || []).map(g => {
 function libFacetMatch(t) {
   if (state.libMaker && t.maker !== state.libMaker) return false;
   if (state.libLabel && t.label !== state.libLabel) return false;
+  if (state.libSeries && t.series !== state.libSeries) return false;
   if (state.libDirector && !(t.directors || []).includes(state.libDirector)) return false;
   if (state.libYearMin != null && state.libYearMax != null) {
     const year = Number((/^\d{4}/.exec(String(t.release || '')) || [])[0]) || 0;
@@ -187,7 +188,7 @@ function libPickActs(names) {
   state.libExtraActs = new Set(same ? rest : names);
 }
 function libClearFilters() {
-  Object.assign(state, { libAct: null, libSub: null, libWatch: null, libMaker: null, libLabel: null, libDirector: null, libYearMin: null, libYearMax: null,
+  Object.assign(state, { libAct: null, libSub: null, libWatch: null, libMaker: null, libLabel: null, libSeries: null, libDirector: null, libYearMin: null, libYearMax: null,
     libRuntime: null, libAdded: null, libTags: new Set(), libExtraActs: new Set(), libTagDrawer: false, libFilter: '' });
 }
 // The actress picked at the side and the words in the search box
@@ -195,7 +196,7 @@ function libSearchMatch(r) {
   const t = libTitle(r);
   if (state.libAct && !libGroups(r.code).includes(state.libAct)) return false;
   const who = (t.actresses || []).map(a => [a.kanji, a.kana, a.romaji, stripLatinDiacritics(a.romaji)].filter(Boolean).join(' ')).join(' ');
-  return matchQ(r.code, t.title, t.title_zh, t.maker, t.label, (t.directors || []).join(' '), who, libGenresSearch(t.genres), (t.own_tags || []).join(' '), r.file);
+  return matchQ(r.code, t.title, t.title_zh, t.maker, t.label, t.series, (t.directors || []).join(' '), who, libGenresSearch(t.genres), (t.own_tags || []).join(' '), r.file);
 }
 const libInSub = () => (D.library || []).filter(r => !state.libSub || libSubOf(r) === state.libSub);
 function libSeenCount(rows) {
@@ -249,6 +250,7 @@ function renderLibrary() {
   const libFacets = [
     lMaker && ['maker', '片商', lMaker],
     lLabel && ['label', '廠牌', lLabel],
+    state.libSeries && ['series', '系列', state.libSeries],
     lDir && ['director', '導演', lDir],
     lYearLabel && ['year', '發行年', lYearLabel],
     lRtLabel && ['runtime', '片長', lRtLabel],
@@ -338,6 +340,7 @@ function libClick(e) {
     const k = libFacetRm.dataset.libFacetRemove;
     if (k === 'maker') state.libMaker = null;
     else if (k === 'label') state.libLabel = null;
+    else if (k === 'series') state.libSeries = null;
     else if (k === 'director') state.libDirector = null;
     else if (k === 'year') { state.libYearMin = null; state.libYearMax = null; }
     else if (k === 'runtime') state.libRuntime = null;
@@ -357,7 +360,7 @@ function libClick(e) {
   const libClear = e.target.closest('[data-lib-clear-tags]');
   if (libClear) {
     state.libTags?.clear();
-    state.libMaker = state.libLabel = state.libDirector = null;
+    state.libMaker = state.libLabel = state.libSeries = state.libDirector = null;
     state.libYearMin = state.libYearMax = state.libRuntime = state.libAdded = null;
     state.libExtraActs?.clear();
     render(); return true;

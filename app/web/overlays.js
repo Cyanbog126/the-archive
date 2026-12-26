@@ -177,6 +177,7 @@ function applyDetailFilter(kind, value) {
     if (kind === 'tag') f.tags.add(value);
     else if (kind === 'maker') f.maker = value;
     else if (kind === 'label') f.label = value;
+    else if (kind === 'series') f.series = value;
     else if (kind === 'director') f.director = value;
     render(0);
     window.scrollTo(0, 0);
@@ -185,6 +186,7 @@ function applyDetailFilter(kind, value) {
     if (kind === 'tag') state.libTags.add(value);
     else if (kind === 'maker') state.libMaker = value;
     else if (kind === 'label') state.libLabel = value;
+    else if (kind === 'series') state.libSeries = value;
     else if (kind === 'director') state.libDirector = value;
     render(0);
     toListTop();

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
 
+from .diskpaths import disk_path
 from .interleave import Woven, weave
 
 RANGE = re.compile(r"bytes=(\d*)-(\d*)")
@@ -81,12 +82,13 @@ def _patches(place: int, box: bytes) -> Patches:
 
 def look(path: Path) -> Shown:
     """How to send this file. It is read once and remembered until it changes."""
-    st = path.stat()
+    source = disk_path(path)
+    st = source.stat()
     key = (str(path), st.st_size, int(st.st_mtime))
     with _lock:
         if key in _known:
             return _known[key]
-    with path.open("rb") as f:
+    with source.open("rb") as f:
         boxes = _boxes(f, st.st_size)
     place, moov = boxes.get(b"moov", (0, b""))
     woven = weave(boxes.get(b"ftyp", (0, b""))[1], moov, st.st_size) if moov else None
@@ -112,7 +114,7 @@ def relabelled(piece: bytes, place: int, changes: Patches) -> bytes:
 
 
 def send(film: Shown, first: int, last: int, write: Callable[[bytes], object]) -> None:
-    with film.path.open("rb") as f:
+    with disk_path(film.path).open("rb") as f:
         at = first
         while at <= last:
             length = min(CHUNK, last - at + 1)

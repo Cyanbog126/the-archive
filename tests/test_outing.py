@@ -166,7 +166,7 @@ console.log(JSON.stringify({{ used: [...new Set(art.join(' ').match(/\\/comic\\/
 
 MARK = "〖露〗"
 CAST = [{"name": f"露木{c}", "id": i, "kana": f"つゆき{c}", "romaji": f"Tsuyuki {i}x", "photo": "https://pics.dmm.co.jp/a.jpg"} for i, c in enumerate("あいうえおかき", 1)]
-MORE = {"title": "日本の題名" + MARK, "title_zh": "中文片名" + MARK, "maker": "片商" + MARK, "label": "LABEL" + MARK, "directors": ["導演" + MARK], "runtime": 120, "release": "2024-05-01",
+MORE = {"title": "日本の題名" + MARK, "title_zh": "中文片名" + MARK, "maker": "片商" + MARK, "label": "LABEL" + MARK, "series": "北岸" + MARK, "directors": ["導演" + MARK], "runtime": 120, "release": "2024-05-01",
         "genres": [*list(tags.TRAITS)[:2], "ドラマ", "標籤" + MARK], "own_tags": ["自訂" + MARK], "cover": "https://pics.dmm.co.jp/apl.jpg", "thumb": "https://pics.dmm.co.jp/aps.jpg", "gallery": "vj:abc00123:3",
         "url": "https://example.com/" + MARK}
 
@@ -196,9 +196,9 @@ WATCH = { 'ABC-100': { pos: 900, dur: 7200, rating: 5, updated: '2026-12-01T20:0
 const t = byCode['ABC-100'], her = t.actresses[0].kanji, tag = t.genres[0];
 for (const tab of OUT_PAGES) show(tab, tab);
 show('by actress', 'library', { libSort: 'actress' }); show('shelf', 'library', { libView: 'spine' }); show('drawer', 'library', { libTagDrawer: true });
-show('filtered', 'library', { libTags: new Set([tag]), libMaker: t.maker, libLabel: t.label, libDirector: t.directors[0], libExtraActs: new Set([her]), libAct: her });
+show('filtered', 'library', { libTags: new Set([tag]), libMaker: t.maker, libLabel: t.label, libSeries: t.series, libDirector: t.directors[0], libExtraActs: new Set([her]), libAct: her });
 show('nothing found', 'library', { q: 'zzzz' }); show('by trait', 'actresses', { ptag: D.actresses[0].person_tags[0] }); show('analysis of a search', 'analysis', { q: t.title });
-const f = anaState(); Object.assign(f, { maker: t.maker, label: t.label, director: t.directors[0], actresses: new Set([her]), tags: new Set([tag]) }); show('analysis filtered', 'analysis');
+const f = anaState(); Object.assign(f, { maker: t.maker, label: t.label, series: t.series, director: t.directors[0], actresses: new Set([her]), tags: new Set([tag]) }); show('analysis filtered', 'analysis');
 for (const r of D.library) { keep('detail ' + r.code, renderDetailSheet(r.code, 'library', [r.code], 'all', D.library.map(x => x.code))); keep('peek ' + r.code, `<div class="spine-peek">${peekHtml(r.code)}</div>`); keep('player ' + r.code, playerTitle(r.code, libTitle(r))); }
 for (const a of D.actresses) keep('her ' + a.kanji, renderHer(a.kanji, ['ABC-100', herKey(a.kanji)]));
 const before = [...world.pairs().said], away = ['LACK-201', 'LACK-202', 'LACK-203'].map((code, i) => ({ code, number: 'x', title: '露の作品' + MARK + i, release: `2019-0${i + 1}-01`, thumb: 'https://pics.dmm.co.jp/x.jpg', actresses: [{ kanji: her }] }));
@@ -391,3 +391,24 @@ def test_the_styles_leave_no_way_back_to_a_picture_and_the_button_looks_the_same
     assert page.STYLES[-1] == "outing.css" and "html.outing img { display: none !important; }" in css and "var(--art, hsl(var(--tone)" in css
     assert re.findall(r"^.*\.outing-btn.*$", base, flags=re.M) == [".outing-btn { --ico: var(--i-hide); }"] and ".outing-btn" not in css  # who cannot find the switch cannot turn it off
     assert not [name for name in page.STYLES[:-1] if "html.outing" in (page.WEB / name).read_text(encoding="utf-8")]
+
+
+@needs_node
+def test_series_search_exact_filter_and_clear():
+    data = shown()
+    for i, t in enumerate(data["titles"][:3]):
+        t["series"] = 'Blue & "Gold"' + (" II" if i == 2 else "")
+    result = run_page("""
+const first = D.titles[0], html = renderDetailSheet(first.code, 'library');
+const count = () => [D.library.filter(r => libSearchMatch(r) && libFacetMatch(libTitle(r))).length,
+                    anaIndex().records.filter(r => anaMatchRow(r, anaState())).length];
+state.q = 'blue gold';
+const search = count();
+state.q = '';
+anaState().series = first.series;
+jumpAnalysisToLibrary();
+const exact = count(), chip = renderLibrary().includes('data-lib-facet-remove="series"');
+clearAnaFilters(); libClearFilters();
+console.log(JSON.stringify({ search, exact, chip, cleared: count(), button: html.includes('data-detail-facet="series"') && html.includes('Blue &amp; &quot;Gold&quot;') }));
+""", data)
+    assert result == {"search": [3, 3], "exact": [2, 2], "chip": True, "cleared": [len(data["library"])] * 2, "button": True}

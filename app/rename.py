@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path, PurePath
 
 from . import names, pictures, subtitles
+from .diskpaths import disk_path
 from .files import load_own, save_json
 from .library import Library
 from .scan import PART_FOLDER, TRAILER, VIDEOS, File, Film, by_film
@@ -80,7 +81,7 @@ def _is_film(name: str) -> bool:
 
 def _stamp(path: str) -> tuple[int, ...]:
     """What tells a file from another one that took its name. Not its number on the disk: some disks give a file a new one with a new name."""
-    st = os.lstat(path)
+    st = os.lstat(disk_path(path))
     if not stat.S_ISREG(st.st_mode):
         raise OSError("這不是一般的檔案")
     return st.st_size, st.st_mtime_ns
@@ -93,6 +94,7 @@ def _companion(name: str) -> bool:
 
 
 def _plain(path: str) -> bool:
+    path = disk_path(path)
     return os.path.isfile(path) and not os.path.islink(path)
 
 
@@ -108,7 +110,7 @@ class _Folder:
     """What lies in a folder just now."""
 
     def __init__(self, path: str) -> None:
-        with os.scandir(path) as entries:
+        with os.scandir(disk_path(path)) as entries:
             here = {e.name: e.is_file() for e in entries}
         self.names, self.low = set(here), {name.lower() for name in here}
         self.films: dict[str, list[str]] = defaultdict(list)  # name without the ending, in small letters -> files
@@ -145,7 +147,7 @@ def _check(films: list[Move], beside: list[Move], here: _Folder, sizes: dict[str
             raise Refused("找不到檔案，請重新掃描")
         if half := next((name for name in here.beside.get(_stem(m.old).lower(), ()) if name.lower().endswith(UNFINISHED)), ""):
             raise Refused(f"還沒下載完（旁邊有 {half}）")
-        st = os.stat(m.paths[0])
+        st = os.stat(disk_path(m.paths[0]))
         if abs(time.time() - st.st_mtime) < STILL_SECONDS:
             raise Refused("剛剛還在寫入，過幾分鐘再試")
         if st.st_size != sizes[m.old]:
@@ -220,7 +222,7 @@ def _doubt(row: Row, unknown: set[str], unchecked: bool) -> str:
 # --- doing it ---
 def _rename(move: Move, waits: tuple[float, ...]) -> None:
     """Never in the place of another file: Windows refuses that by itself, other systems would replace it without a word."""
-    old, new = move.paths
+    old, new = map(disk_path, move.paths)
     for wait in waits:
         time.sleep(wait)
         try:
@@ -312,10 +314,10 @@ class Renames:
         self.last, todo, gone = {"act": "undo", "films": 0, "failed": [], "changed": 0}, [], []
         for film in reversed(batch["films"]):
             moves = [Move(*m).back() for m in reversed(film["moves"])]
-            if not all(os.path.isdir(m.folder) for m in moves):
+            if not all(os.path.isdir(disk_path(m.folder)) for m in moves):
                 self.last["failed"].append({"code": film["code"], "why": "找不到資料夾，硬碟是不是沒接上？"})
                 continue
-            present = [m for m in moves if os.path.lexists(m.paths[0])]  # the others were never done, or somebody took the file away
+            present = [m for m in moves if os.path.lexists(disk_path(m.paths[0]))]  # the others were never done, or somebody took the file away
             if other := next((m for m in present if _is_film(m.old) and not _same(m)), None):
                 gone.append({"code": film["code"], "why": f"{other.old} 可能已經不是改名時的那個檔案，所以沒有動。原來叫 {other.new}"})
                 continue

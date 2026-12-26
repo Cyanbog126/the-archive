@@ -5,6 +5,8 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import BinaryIO
 
+from .diskpaths import disk_path
+
 MP4, MKV = frozenset((".mp4", ".m4v", ".mov")), frozenset((".mkv", ".webm"))
 CODECS = {b"avc1": "H.264", b"avc3": "H.264", b"hvc1": "H.265", b"hev1": "H.265", b"dvh1": "H.265", b"dvhe": "H.265", b"av01": "AV1", b"vp09": "VP9", b"mp4v": "MPEG-4",
           b"V_MPEG4/ISO/AVC": "H.264", b"V_MPEGH/ISO/HEVC": "H.265", b"V_AV1": "AV1", b"V_VP9": "VP9", b"V_MPEG4/ISO/ASP": "MPEG-4"}
@@ -20,6 +22,7 @@ def measure(path: Path) -> dict | None:
     if not read:
         return None
     try:
+        path = disk_path(path)
         with path.open("rb") as f:
             width, height, seconds, codec = read(f, path.stat().st_size)
     except (OSError, ValueError, KeyError, IndexError, struct.error, OverflowError, ZeroDivisionError):

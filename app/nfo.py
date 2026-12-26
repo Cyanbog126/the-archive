@@ -3,6 +3,8 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from .diskpaths import disk_path
+
 MOST_BYTES = 1 << 20
 END = b"</movie>"  # some programs put a link behind it
 BARE_AND = re.compile(rb"&(?!#?\w{1,8};)")
@@ -61,7 +63,7 @@ def parse(body: bytes) -> dict | None:
         "title_zh": shown if shown and shown != japanese and HAN.search(shown) and not KANA.search(shown) else "",
         "release": next((d[0] for d in map(DAY.match, dates) if d), year),
         "runtime": int(minutes[0]) if minutes and len(minutes[0]) <= 5 else 0,
-        "maker": maker, "label": label, "directors": _all(tree, "director"),
+        "maker": maker, "label": label, "series": series, "directors": _all(tree, "director"),
         "genres": [t for t in _all(tree, "genre", "tag") if t not in not_tags and not NO_TAG.search(t)],
         "cast": [{"name": name} for name in cast],
         "url": next((u for u in _all(tree, "website") if u.startswith(("http://", "https://"))), ""),
@@ -70,7 +72,7 @@ def parse(body: bytes) -> dict | None:
 
 def read(path: Path) -> dict | None:
     try:
-        with path.open("rb") as f:
+        with disk_path(path).open("rb") as f:
             return parse(f.read(MOST_BYTES + 1))
     except OSError:
         return None

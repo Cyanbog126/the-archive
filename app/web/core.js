@@ -98,7 +98,7 @@ function goDown(y) {  // down to where he was: the list has to reach that far fi
 const state = {
   tab: 'library', q: '',
   libTags: new Set(), libTagDrawer: false, libTagFilter: '',
-  libMaker: null, libLabel: null, libDirector: null,
+  libMaker: null, libLabel: null, libSeries: null, libDirector: null,
   libYearMin: null, libYearMax: null, libRuntime: null, libAdded: null, libExtraActs: new Set(),
 };
 try { const saved = localStorage.getItem('shelf-tab'); if (saved) state.tab = saved; } catch (e) {}  // checked against R in render()

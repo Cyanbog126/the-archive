@@ -49,7 +49,7 @@ def _title(code: str, d: dict, people: _People) -> dict:
     cast = list({a["id"]: a for a in map(people.find, d.get("cast") or [])}.values())
     many = len(cast) >= MANY_ACTRESSES or (d.get("runtime") or 0) >= MANY_MINUTES
     found = bool(d.get("title") or cast)
-    kept = {key: d[key] for key in ("title_zh", "release", "runtime", "maker", "label", "directors", "cover", "thumb", "gallery", "url", "own_tags") if d.get(key)}
+    kept = {key: d[key] for key in ("title_zh", "release", "runtime", "maker", "label", "series", "directors", "cover", "thumb", "gallery", "url", "own_tags") if d.get(key)}
     return {"code": code, "found": found, "title": d.get("title", ""), "actresses": cast, "genres": d.get("genres") or [],
             **kept, **({"compilation": True} if many else {})}
 

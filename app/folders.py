@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 
 from .config import ROOT
+from .diskpaths import disk_path
 
 HIDDEN = frozenset(("$recycle.bin", "system volume information", "$windows.~bt", "windows", "programdata", "recovery"))
 USUAL = ("Videos", "Downloads", "Desktop")  # where people keep films, in the folder of the user
@@ -26,10 +27,10 @@ def inside(at: str) -> dict:
     if not at:
         return {"at": "", "up": "", "folders": [{"name": str(p), "path": str(p)} for p in _starts()]}
     here = Path(at)
-    if not here.is_absolute() or not here.is_dir():
+    if not here.is_absolute() or not disk_path(here).is_dir():
         raise ValueError(f"找不到這個資料夾：{at}")
     try:
-        with os.scandir(here) as entries:
+        with os.scandir(disk_path(here)) as entries:
             names = sorted((e.name for e in entries if not e.name.startswith((".", "$")) and e.name.lower() not in HIDDEN and _is_folder(e)), key=str.lower)
     except OSError as error:
         raise ValueError(f"打不開這個資料夾：{at}") from error

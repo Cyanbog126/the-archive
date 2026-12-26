@@ -11,6 +11,7 @@ from pathlib import Path
 from socketserver import TCPServer
 
 from . import links, media, pictures, subtitles
+from .diskpaths import disk_path
 from .downloads import Downloads
 from .library import Library, Page
 from .scan import Film
@@ -140,7 +141,7 @@ class Handler(BaseHTTPRequestHandler):
         path = self.library.picture(code, kind)
         if not path:
             raise Refused(404, "沒有圖片")
-        self._send(200, path.read_bytes(), pictures.KINDS[path.suffix.lower()], {"Cache-Control": "no-store"})
+        self._send(200, disk_path(path).read_bytes(), pictures.KINDS[path.suffix.lower()], {"Cache-Control": "no-store"})
 
     def _drawing(self, path: Path) -> None:
         if not path.is_file():
@@ -212,7 +213,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _play(self, wish: dict) -> dict:
         film = self._film(text_of(wish, "code"))
-        with open(film.files[0].path, "rb") as f:  # a disk that sleeps wakes up now
+        with open(disk_path(film.files[0].path), "rb") as f:  # a disk that sleeps wakes up now
             f.read(1)
         return {"parts": [{"n": i, "bytes": file.bytes, "zh": bool(zh), "ja": bool(ja)} for i, (file, zh, ja) in enumerate(zip(film.files, film.subs, film.ja_subs, strict=True), 1)]}
 

@@ -155,3 +155,35 @@ def test_an_error_is_told_and_the_next_scan_works(library, monkeypatch):
     monkeypatch.setattr(Library, "_look", look)
     library.start()
     assert finished(library).status()["error"] == ""
+
+
+def test_a_manual_compound_code_survives_a_scan(library, disk):
+    name = str(disk.root / "holiday video.mp4")
+    assert library.name_files("xxx-av-22802", path=name) == "XXX-AV-22802"
+    library.start()
+    assert "XXX-AV-22802" in finished(library).films
+
+
+def test_series_from_the_weekly_file_and_local_sets(disk, data):
+    import sqlite3
+
+    db = weekly_file(data / "r18.sqlite", [{**FILM, "series_id": 9}])
+    with sqlite3.connect(db) as conn:
+        conn.execute("INSERT INTO series VALUES (9, '  North Coast  ')")
+    conn.close()
+    disk.film("ABC-123.mp4")
+    disk.film("SEA-234.mp4")
+    disk.text("SEA-234.nfo", "<movie><title>Harbour</title><set><name>Bay &amp; Hill</name></set></movie>")
+    library = Library(data)
+    library.change({"folders": [str(disk.root)]})
+    assert {t["code"]: t.get("series") for t in shown(finished(library))["titles"]} == {"ABC-123": "North Coast", "SEA-234": "Bay & Hill"}
+
+
+def test_upgrading_reads_series_from_an_unchanged_nfo_once(disk, data):
+    path = disk.text("ABC-123.nfo", "<movie><title>Bay</title><set>North</set></movie>")
+    lib = Library(data)
+    lib.facts.get("nfo", str(path), lambda _: {"code": "", "title": "Bay"})
+    lib.facts.save()
+    assert lib._read_nfo(str(path))["series"] == "North"
+    lib.facts.save()
+    assert lib.facts.get("nfo", str(path), lambda _: pytest.fail("read twice"))["series"] == "North"

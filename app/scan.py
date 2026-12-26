@@ -15,6 +15,7 @@ from functools import cached_property
 from pathlib import Path, PurePath
 
 from . import nfo, pictures, subtitles
+from .diskpaths import disk_path
 from .measure import measure as measure_file
 from .names import BURNED_WORDS, LTX, RESTORED, Name, named, read, read_path, tidy
 
@@ -192,7 +193,7 @@ def _folders(root: Path, unreadable: list[str], seen: Callable[[int], None]) -> 
         path, inside = waiting.pop()
         here = _Folder(path, inside)
         try:
-            with os.scandir(path) as entries:
+            with os.scandir(disk_path(path)) as entries:
                 for entry in sorted(entries, key=lambda e: e.name.lower()):
                     low, (stem, end) = entry.name.lower(), os.path.splitext(entry.name)
                     if entry.name.startswith((".", "~")):

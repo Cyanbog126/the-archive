@@ -6,7 +6,7 @@ const disguise = (() => {
   // Words of the site itself, the longest first wherever two fit
   const WORDS = {
     女優: '角色', 演員: '角色', 番號: '編號', FANZA: '出版社', JavDB: '資料庫', 'r18.dev': '資料庫', FC2賣家: '自費作者', 'FC2 賣家': '自費作者', 賣家: '作者', FC2: '獨立刊物', '非 FC2': '一般刊物',
-    片庫: '書櫃', 熱門片商: '熱門出版社', 片商: '出版社', 廠牌: '書系', 導演: '作者', 標籤: '題材', 類型: '題材', 特徵: '能力', 發售日: '出版日', 發售: '出版', 發行: '出版', 總片長: '總閱讀時間', 片長: '閱讀時間', 影片: '漫畫', 片名: '書名', 熱門片: '熱門作品',
+    片庫: '書櫃', 熱門片商: '熱門出版社', 片商: '出版社', 廠牌: '書系', 系列: '叢書', 導演: '作者', 標籤: '題材', 類型: '題材', 特徵: '能力', 發售日: '出版日', 發售: '出版', 發行: '出版', 總片長: '總閱讀時間', 片長: '閱讀時間', 影片: '漫畫', 片名: '書名', 熱門片: '熱門作品',
     '▶︎ 播放': '翻開', 播放: '閱讀', 看過: '讀過', 已看: '已讀', 未看: '未讀', 看到一半: '讀到一半', 觀看: '閱讀', 待看: '待讀', 想看: '想讀', 字幕: '版本', 外掛中字: '中文版', 內嵌中字: '中英對照', 外掛: '中文版', 內嵌: '中英對照', 沒有中字: '原文版', 無中字: '原文版', 中字: '中文',
     合集: '合訂本', 共演: '聯手', 同台演出: '同場登場', 出道作: '登場作', 新作: '新刊', 她的書架: '角色書架', 只看她: '只看這個角色', 她們: '他們', 她: '這個角色',
     單部: '單本', 短片: '短篇', 這部: '這本', 上一部: '上一本', 下一部: '下一本', 一部: '一本', 每部: '每本', 部作品: '本作品', 部數: '本數', 部有: '本有', 部評分: '本評分', 部樣本: '本樣本', 部尚未: '本尚未', 個檔案: '個版本', 檔案容量: '容量', 檔案與字幕: '版本',
@@ -74,11 +74,17 @@ const disguise = (() => {
   const was = new WeakMap();  // node -> { text | title | placeholder: [what it said, what it says now] }
   const keep = (node, key, said, now) => was.set(node, { ...was.get(node), [key]: [said, now] });
   const dressed = (node, key, text) => was.get(node)?.[key]?.[1] === text;  // reported twice: what stands there now must not be read again
+  // A detail fetched later or a filter restored from history may no longer be in the library.
+  function seriesText(el, text) {
+    if (el?.matches('[data-detail-facet="series"], .detail-series')) return world.story(text);
+    if (el?.matches('[data-lib-facet-remove="series"], [data-ana-rm="series"]')) return '叢書：' + world.story(text.replace(/^系列：| ✕$/g, '')) + ' ✕';
+    return '';
+  }
   function dressText(node) {
     const el = node.parentElement, said = node.data;
     if (!said.trim() || SILENT.test(node.parentNode?.nodeName) || dressed(node, 'text', said)) return;
     const book = el?.closest('.spine');
-    const now = safely(() => book ? world.issue(about(book))[el.classList.contains('spine-code') ? 'no' : 'zh'].toString() : el?.closest(NAME) ? SHELF : el?.closest(EMPTY) ? '' : el?.closest(TITLES) ? title(said) : (el?.classList.contains('lib-mark') && MARKS[said.trim()]) || (known && el?.matches(TAGS) && numbered(said)) || words(said), '—');
+    const now = safely(() => book ? world.issue(about(book))[el.classList.contains('spine-code') ? 'no' : 'zh'].toString() : el?.closest(NAME) ? SHELF : el?.closest(EMPTY) ? '' : el?.closest(TITLES) ? title(said) : (el?.classList.contains('lib-mark') && MARKS[said.trim()]) || (known && el?.matches(TAGS) && numbered(said)) || seriesText(el, said) || words(said), '—');
     if (now === said) return;
     keep(node, 'text', said, now);
     node.data = now;

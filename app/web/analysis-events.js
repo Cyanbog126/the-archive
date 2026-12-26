@@ -17,7 +17,7 @@ function toggleAnaYear(year, shiftKey = false) {
 function clearAnaFilters() {
   const f = anaState();
   f.yearMin = f.yearMax = null;
-  f.maker = f.label = f.director = null;
+  f.maker = f.label = f.series = f.director = null;
   f.actresses.clear();
   f.tags.clear();
   f.runtime = f.added = f.sub = f.watch = null;
@@ -30,6 +30,7 @@ function jumpAnalysisToLibrary() {
   state.libWatch = f.watch || null;
   state.libMaker = f.maker || null;
   state.libLabel = f.label || null;
+  state.libSeries = f.series || null;
   state.libDirector = f.director || null;
   state.libTags = new Set(f.tags);
   state.libYearMin = f.yearMin != null && f.yearMax != null ? f.yearMin : null;
@@ -58,6 +59,7 @@ function anaClick(e) {
     if (k === 'year') { f.yearMin = f.yearMax = null; }
     else if (k === 'maker') f.maker = null;
     else if (k === 'label') f.label = null;
+    else if (k === 'series') f.series = null;
     else if (k === 'director') f.director = null;
     else if (k === 'actress') f.actresses.delete(val);
     else if (k === 'tag') f.tags.delete(val);

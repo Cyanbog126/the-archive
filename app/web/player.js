@@ -124,12 +124,12 @@ function listenToPlayer(p) {
 function openPlayer(code, media) {
   if (document.querySelector('.player')) closePlayer({ popHistory: false });  // the next one takes over its entry
   else { keepPlace(); const { place, ...under } = history.state || {}; pushOverlayState({ ...under, player: true }); }  // the button 返回 of a phone closes the film, not the site
-  const r = (D.library || []).find(x => x.code === code) || { code }, saved = WATCH[code]?.part;
+  const r = (D.library || []).find(x => x.code === code) || { code };
   const box = document.createElement('div');
   box.className = 'player'; box.dataset.code = code; box.tabIndex = -1;
   box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', code + ' 播放');
   box.innerHTML = playerHtml(code, libTitle(r), media, r);
-  const v = box.querySelector('video'), part = Number.isInteger(saved) && saved >= 1 && saved <= media.length ? saved : 1;
+  const v = box.querySelector('video'), part = partToPlay(code, media.length);
   const p = { box, v, code, media, parts: r.parts, part, sub: 'zh' };
   listenToPlayer(p);
   watchPlayer = setupPlayerWatch(box, v, code, () => p.part, media.length, n => switchPlayerPart(p, n));

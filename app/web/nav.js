@@ -118,11 +118,11 @@ const PLACE_FITS = {
   watch: v => v === null || Object.hasOwn(LIB_WATCH_SEG, v),  // 分析 can hand over one that localStorage does not know
 };
 const PLACE_STATE = {
-  text: ['q', 'libAct', 'libSub', 'libMaker', 'libLabel', 'libDirector', 'libAdded', 'libFilter', 'ptag'],
+  text: ['q', 'libAct', 'libSub', 'libMaker', 'libLabel', 'libSeries', 'libDirector', 'libAdded', 'libFilter', 'ptag'],
   year: ['libYearMin', 'libYearMax'], range: ['libRuntime'], names: ['libTags', 'libExtraActs'], sort: ['sort'], watch: ['libWatch'],
 };
 const PLACE_ANALYSIS = {
-  text: ['maker', 'label', 'director', 'added', 'sub', 'watch', 'addedMode', 'unwatchedSort', 'ratingTab', 'tagFilter'],
+  text: ['maker', 'label', 'series', 'director', 'added', 'sub', 'watch', 'addedMode', 'unwatchedSort', 'ratingTab', 'tagFilter'],
   year: ['yearMin', 'yearMax'], range: ['runtime'], names: ['actresses', 'tags'],
 };
 const placeKeys = kinds => Object.entries(kinds).flatMap(([kind, keys]) => keys.map(key => [key, PLACE_FITS[kind]]));

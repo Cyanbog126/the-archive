@@ -24,6 +24,8 @@ NO_LABEL = frozenset(
     "THE AND NEW OLD SITE COPY FINAL RTX GTX USB ISO COVID".split())
 MONTHS = frozenset("JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split())  # JUL-123 is a film, JUL-2024 a date
 
+COMPOUND = re.compile(r"(?<![A-Za-z0-9])XXX[-_ ]+AV[-_ ]+([0-9]{4,6})(?![0-9])", re.I)
+TYPED = re.compile(r"([A-Z][A-Z0-9]*)[-_]([A-Z][A-Z0-9]*)[-_]([0-9]{2,6})")  # two words in front of the number
 KNOWN = (  # numberings of their own: they say who they are
     (re.compile(r"(?<![A-Za-z])FC2[\s_-]*(?:PPV)?[\s_-]*(\d{5,8})(?!\d)", re.I), "FC2-PPV-{0}"),
     (re.compile(r"(?<![A-Za-z])HEYZO[\s_-]*(?:HD)?[\s_-]*(\d{3,4})(?!\d)", re.I), "HEYZO-{0:0>4}"),
@@ -161,8 +163,14 @@ def readings(text: str) -> Iterator[Name]:
             for m in pattern.finditer(whole):
                 if found := name(form.format(*(g.upper() if g else "" for g in m.groups())), sure, m.end()):
                     yield found
+    # Do not offer the AV suffix to a catalogue as a different, shorter code.
+    ordinary = whole
+    for m in COMPOUND.finditer(whole):
+        if found := name("XXX-AV-" + m[1], True, m.end()):
+            yield found
+        ordinary = ordinary[:m.start()] + " " * len(m[0]) + ordinary[m.end():]
     for pattern, sure in SHAPES:
-        for m in pattern.finditer(whole):
+        for m in pattern.finditer(ordinary):
             if _is_label(m[1], m[2]) and (found := name(written(m[1], m[2]), sure, m.end())):
                 yield found
     if m := re.fullmatch(r"[NK]\d{4}", whole, re.I):
@@ -184,7 +192,11 @@ def read(text: str, known: Callable[[str], bool] | None = None) -> Name | None:
 
 
 def typed(code: str) -> str:
-    """A code somebody typed, the way it is written here; "" when it is none."""
+    """A code somebody typed, the way it is written here; "" when it is none.
+    ABC-DE-123 stays whole: in the name of a file the first word may be anything, here it was meant."""
+    whole = TYPED.fullmatch(code.strip().upper())
+    if whole and (whole[1] == "XXX" or whole[1] not in NO_LABEL) and not any(pattern.search(code) for pattern, _ in KNOWN):
+        return "-".join(whole.groups())
     found = read(code)
     if found:
         return found.code

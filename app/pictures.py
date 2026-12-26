@@ -2,6 +2,8 @@
 from pathlib import Path
 from typing import BinaryIO
 
+from .diskpaths import disk_path
+
 KINDS = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
 JACKET = (1.46, 1.52)  # width / height of a whole jacket (800 x 538). The page cuts the spine out of its middle
 LEAST_WIDTH = 300      # smaller ones are placeholders
@@ -43,7 +45,7 @@ def _webp(head: bytes) -> tuple[int, int] | None:
 def size(path: Path) -> tuple[int, int] | None:
     """(width, height) out of the first bytes of the file; None when it is no picture we know."""
     try:
-        with path.open("rb") as f:
+        with disk_path(path).open("rb") as f:
             head = f.read(32)
             if head[:2] == b"\xff\xd8":
                 return _jpeg(f)
