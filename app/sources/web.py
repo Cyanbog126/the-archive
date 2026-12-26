@@ -28,6 +28,8 @@ def ask(url: str, *, pause: float, form: dict[str, str] | None = None) -> tuple[
             raise Silent(f"{host}: {error}") from error
         finally:
             _last[host] = time.monotonic()
+    if r.returncode:
+        raise Silent(f"{host}: curl stopped ({r.returncode})")
     body, _, answer = r.stdout.rpartition("\n")
     status, _, address = answer.partition(" ")
     if status not in ("200", "404"):

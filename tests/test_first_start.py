@@ -83,6 +83,7 @@ def test_package_includes_licenses(tmp_path, monkeypatch):
     monkeypatch.setattr(pack, "python", lambda to: None)
     folder = tmp_path / "the-archive"
     pack.program(folder)
+    assert (folder / "給AI看的說明.txt").is_file()
     assert (folder / "LICENSE").read_text(encoding="utf-8").startswith("MIT License")
     assert "END OF TERMS AND CONDITIONS" in (folder / "licenses/Apache-2.0.txt").read_text(encoding="utf-8")
     assert not (folder / "PROGRESS.md").exists() and not (folder / "data").exists()

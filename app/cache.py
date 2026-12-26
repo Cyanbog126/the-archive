@@ -23,7 +23,7 @@ class FileFacts:
             st = os.stat(path)
         except OSError:
             return old[2] if isinstance(old := self.kept.get(f"{kind}:{path}"), list) and len(old) == 3 and self.away(path) else None
-        key, stamp = f"{kind}:{path}", [st.st_size, int(st.st_mtime)]
+        key, stamp = f"{kind}:{path}", [st.st_size, st.st_mtime_ns]
         old = self.used.get(key) or self.kept.get(key)
         if not (isinstance(old, list) and len(old) == 3 and old[:2] == stamp):
             old, self.news = [*stamp, read(path)], True

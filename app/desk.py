@@ -2,7 +2,7 @@
 http://127.0.0.1:<port>/ alone."""
 from pathlib import Path
 
-from . import folders
+from . import folders, update
 from .downloads import Downloads
 from .library import Library, Page
 from .phones import Door
@@ -36,7 +36,19 @@ class Desk(Handler):
     def acts(self) -> dict[str, Act]:
         return {**super().acts(), "/api/scan": self._scan, "/api/settings": self.library.change, "/api/folders": self._folders, "/api/folders/ask": lambda wish: folders.choose(), "/api/code": self._code, "/api/open": self._open,
                 "/api/weekly": self._weekly, "/api/phones": self._phones, "/api/openlist": self._openlist, "/api/openlist/folders": self._openlist_folders,
-                "/api/rename": self._rename, "/api/copy": self._copy, "/api/film": self._mean}
+                "/api/rename": self._rename, "/api/copy": self._copy, "/api/film": self._mean,
+                "/api/update": self._update, "/api/retry": self._retry, "/api/support": lambda wish: {"text": self.library.support()}}
+
+    def _update(self, wish: dict) -> dict:
+        try:
+            return update.request(text_of(wish, "act"), text_of(wish, "version"))
+        except ValueError:
+            self.library.last_problem = "更新未完成"
+            raise
+
+    def _retry(self, wish: dict) -> dict:
+        self.library.retry(text_of(wish, "code"))
+        return {"ok": True}
 
     def _scan(self, wish: dict) -> dict:
         self.library.start()

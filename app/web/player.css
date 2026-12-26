@@ -26,8 +26,8 @@
 .player-pick:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* on the picture, in the middle: the corners above and the edge below belong to the buttons of the video */
 .player-note { position: absolute; inset: 8px 0 auto; display: grid; justify-items: center; gap: 6px; pointer-events: none; }
-.player-resume, .player-loading { margin: 0; padding: 0 14px; border-radius: 6px; background: #000000b3; line-height: 1.5; font-variant-numeric: tabular-nums; }
-.player-resume:not([hidden]) { display: flex; align-items: center; gap: 14px; pointer-events: auto; }
+.player-resume, .player-next, .player-loading { margin: 0; padding: 0 14px; border-radius: 6px; background: #000000b3; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.player-resume:not([hidden]), .player-next:not([hidden]) { display: flex; align-items: center; gap: 14px; pointer-events: auto; }
 .player-loading { padding: 8px 14px; }
 /* what he keeps */
 .player-rate { display: flex; align-items: center; justify-content: space-between; gap: 0 12px; }

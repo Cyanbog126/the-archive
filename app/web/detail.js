@@ -245,6 +245,7 @@ function renderDetailSheet(code, sourceTab = 'library', stack = [code], draw = f
     const pills = [
       `<span class="detail-pill detail-sub-${sub}">${LIB_SUB_BADGE[sub]}</span>`,
       watched === 'partial' ? `<span class="detail-pill detail-pill-watch">${esc(seenText(entry))}</span>` : '',
+      lib.missing ? `<span class="detail-pill">${esc(missingParts(lib))}</span>` : '',
       lib.bytes > 0 ? `<span class="detail-pill">${esc(libSize(lib))}</span>` : '',
       lib.date ? `<span class="detail-pill">入庫 ${esc(lib.date)}</span>` : '',
       lib.others ? `<span class="detail-pill">另有 ${num(lib.others)} 個版本</span>` : '',

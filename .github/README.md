@@ -4,6 +4,8 @@
 
 **[下載 the-archive.zip](https://github.com/Cyanbog126/the-archive/releases/latest)**（Windows 10 或 11，不用另外裝東西）
 
+想先看看：[往下捲就會自己示範的介紹](https://cyanbog126.github.io/the-archive/)，裡面也有一個可以逛的演示片庫。
+
 ![書背](../pictures/spines.png)
 
 ## 怎麼開始
@@ -12,6 +14,8 @@
 2. 打開裡面的 `the-archive` 資料夾，點兩下 `start.bat`。會出現一個黑色視窗，用的時候不要關掉它。
 3. Windows 會跳警告，因為這個程式沒有買簽章。看到「無法確認發行者」，按「執行」；看到藍色的「Windows 已保護您的電腦」，按「其他資訊」再按「仍要執行」。
 4. 照畫面選影片資料夾，再下載片名和封面的資料（約 270 MB）。
+
+需要一步步帶著操作，可以把 [給AI看的說明.txt](../給AI看的說明.txt) 傳給 AI，說「教我用這個」。請勿上傳片庫、金鑰或未遮蔽的截圖。
 
 ## 能做什麼
 
@@ -34,5 +38,7 @@
 - 這個程式不提供影片，也不提供下載來源。
 
 圖裡的片庫是編的：封面、片名、人名和番號都不是真的。
+
+感謝 [OpenAver](https://github.com/slive777/OpenAver)：標籤篩選和片庫分析是用過它之後才想做的。程式是另外寫的，沒有用到它的程式碼。
 
 [完整說明](../README.md) · [MIT 授權](../LICENSE) · 想改程式的人看 [AGENTS.md](../AGENTS.md)

@@ -43,20 +43,24 @@ def parse(body: bytes) -> dict | None:
     first = lambda *names: next(iter(_all(tree, *names)), "")  # noqa: E731
     code = first("num", "id", "javdbid").upper()
     code = code if re.fullmatch(r"[A-Z0-9][A-Z0-9_-]{2,30}", code) and re.search(r"\d", code) else ""
+    if re.fullmatch(r"TT\d+", code) and not first("num"):
+        code = ""  # an IMDb identifier in a generic id field
     shown, original = without_code(first("title"), code), without_code(first("originaltitle"), code)
     japanese = original if KANA.search(original) or not KANA.search(shown) else shown
-    cast = [" ".join((a.findtext("name") or "").split()) for a in tree.findall("actor")]
+    cast = [" ".join((a.findtext("name") or "").split()) for a in tree.findall(".//actor")]
     cast = list(dict.fromkeys(n for n in cast if n and not re.search(r"未知|不明|unknown", n, re.I)))
     maker, label, series = first("studio", "maker"), first("label", "publisher"), first("set/name", "set", "series")
     not_tags = {maker, label, series, *cast, code.partition("-")[0], code}
     minutes = re.match(r"\d+", first("runtime"))
+    dates = _all(tree, "premiered", "releasedate", "release", "year")
+    year = next((s for s in dates if re.fullmatch(r"(?:19|20)\d{2}", s)), "")
     return {
         "code": code,
         "title": japanese or shown,
         # A title without kana is a translated one, unless the original has none either
         "title_zh": shown if shown and shown != japanese and HAN.search(shown) and not KANA.search(shown) else "",
-        "release": next((d[0] for d in map(DAY.match, _all(tree, "premiered", "releasedate", "release")) if d), ""),
-        "runtime": int(minutes[0]) if minutes else 0,
+        "release": next((d[0] for d in map(DAY.match, dates) if d), year),
+        "runtime": int(minutes[0]) if minutes and len(minutes[0]) <= 5 else 0,
         "maker": maker, "label": label, "directors": _all(tree, "director"),
         "genres": [t for t in _all(tree, "genre", "tag") if t not in not_tags and not NO_TAG.search(t)],
         "cast": [{"name": name} for name in cast],

@@ -67,8 +67,11 @@ def _copies(film: Film, namesakes: int) -> dict:
 
 def row(film: Film, at: int, same: dict | None = None) -> dict:
     """same: the films that have this code, when there are several (library.py)."""
+    parts = film.copies[0].parts
+    missing = [i for i in range(1, min(max(parts, default=0), 100)) if i not in parts]
     kind = "external" if any(film.subs) else "burned-in" if film.burned else "none"
     return {"code": film.code, "folder": str(Path(film.files[0].path).parent), "file": Path(film.files[0].path).name, "subtitle_type": kind, "date": film.added,
+            **({"parts": list(parts), "missing": missing} if missing else {}),
             "seq": at, "bytes": film.bytes, **_copies(film, len(same["films"]) if same else 0), **({"same": same} if same else {})}
 
 
@@ -98,7 +101,7 @@ def data(films: list[Film], details: dict[str, dict], strays: list[Stray], about
         "titles": single, "library": [row(film, at, details.get(film.code, {}).get("same")) for at, film in enumerate(films)][::-1],
         "library_meta": {t["code"]: t for t in titles if t.get("compilation")},
         "actresses": _actresses(single), "person_tag_labels": tags.TRAITS, "genre_zh": tags.chinese(), "genre_aliases": tags.aliases(),
-        "strays": [{"path": s.file.path, "bytes": s.file.bytes, "guess": s.guess} for s in strays], "about": about,
+        "strays": [{"path": s.file.path, "bytes": s.file.bytes, "guess": s.guess, **({"conflict": s.conflict} if s.conflict else {})} for s in strays], "about": about,
     }
     return {**page, "kanji_fold": tags.folds_of(page)}
 

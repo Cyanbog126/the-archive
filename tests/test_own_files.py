@@ -1,6 +1,7 @@
 """Settings, caches and what somebody watched."""
 import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -31,8 +32,9 @@ def test_refuses_settings_that_make_no_sense(wish):
 
 
 def test_a_folder_on_a_disk_that_is_away_can_stay():
-    now = config.Settings(folders=("/no/such/folder",), sources=KNOWN)
-    assert config.changed(now, {"folders": ["/no/such/folder"], "on": ["nfo"]}, KNOWN).folders == ("/no/such/folder",)
+    away = str(Path("/no/such/folder"))  # as this system writes it
+    now = config.Settings(folders=(away,), sources=KNOWN)
+    assert config.changed(now, {"folders": [away], "on": ["nfo"]}, KNOWN).folders == (away,)
 
 
 def test_a_damaged_file_is_put_aside(tmp_path):

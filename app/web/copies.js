@@ -43,6 +43,8 @@ async function chooseCopy(btn) {
   if (!said || !row) { btn.disabled = false; return; }
   if (said.row.same) { sameReload(); return; }
   if (said.version !== ABOUT.version && !jobRuns()) ABOUT.version = said.version;  // this page knows already what is new there
+  delete row.parts;
+  delete row.missing;
   Object.assign(row, said.row, { seq: row.seq });
   _anaCache = null;  // it has counted the sizes and subtitles
   refreshDetail();

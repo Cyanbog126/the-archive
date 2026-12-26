@@ -56,6 +56,8 @@ def strengths(copies: Sequence[Copy]) -> list[list[str]]:
 
 def advice(copies: Sequence[Copy], on: int, namesakes: int = 0) -> dict:
     """on: the one that plays. namesakes: so many films have this code, so the files may not be the same film. -> {"keep": which one would do alone or None, "say": words for the user}. They are counted from 1 in the words, from 0 elsewhere."""
+    if any(c.parts for c in copies):
+        return {"keep": None, "say": "有版本缺段，請先核對檔案。"}
     if namesakes > 1:
         return {"keep": None, "say": f"這個番號有 {namesakes} 部不同的片，這幾個檔案可能不是同一部，刪之前先打開看。"}
     enough = [i for i, one in enumerate(copies) if all(as_good(one, other) for other in copies if other is not one)]

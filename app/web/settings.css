@@ -104,7 +104,9 @@ a.primary { display: inline-flex; align-items: center; text-decoration: none; }
 .fill { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
 .fill-file { flex: 1; min-width: 0; }
 .fill-file b { display: block; font-weight: 500; overflow-wrap: anywhere; }
-.fill-file small { color: var(--muted); font-size: var(--t1); overflow-wrap: anywhere; }
+[data-report], [data-update-note] { white-space: pre-wrap; overflow-wrap: anywhere; }
+.fill-file .ctl { margin: 6px 4px 0 0; padding: 6px 10px; background: var(--control); color: var(--ink); border-radius: 8px; }
+.fill-file small { display: block; color: var(--muted); font-size: var(--t1); overflow-wrap: anywhere; }
 .fill input { flex: none; width: 180px; }
 .fill-done { margin: 0; padding: 14px 0; border-top: 1px solid var(--line); color: var(--muted); }
 .welcome h2 { margin: 24px 0 8px; font-size: var(--t4); font-weight: 600; color: var(--ink); }

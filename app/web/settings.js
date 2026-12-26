@@ -78,10 +78,14 @@ R.settings = () => {
   ${setPart('掃描', '新增影片以後，按一下就會找到。重開程式也會自己掃。', `<div data-job>${jobHtml()}</div>
     <button class="primary" type="button" data-scan="1"${FOLDERS.length && !jobRuns() ? '' : ' disabled'}>${ABOUT.scanned ? '重新掃描' : '開始掃描'}</button>
     ${unread.length ? `<details class="fold"><summary>${unread.length} 個地方讀不到</summary><ul class="folders">${unread.map(p => `<li><span>${esc(p)}</span></li>`).join('')}</ul></details>` : ''}`)}
-  ${setPart('資料來源', '片名優先選含日文假名的版本，演員和標籤優先用 r18.dev、Jav321，其他欄位依序取用。顯示網路圖片可能送出作品識別碼。勾了「要上網」的，會把番號送到那個網站去查。', `<ol class="sources">${SOURCES.map(sourceHtml).join('')}</ol>`)}
+  ${setPart('資料來源', '片名優先選含日文假名的版本，演員和標籤優先用 r18.dev、Jav321，其他欄位依序取用。載入網路圖片時，圖片網站可能知道你看的是哪一部。勾了「要上網」的，會把番號送到那個網站去查。', `<ol class="sources">${SOURCES.map(sourceHtml).join('')}</ol>`)}
   ${setPart('手機', '掃 QR code 就能在手機上看，不用裝東西。手機上不能改設定。電腦要開著。', `<div data-phones>${phonesHtml()}</div>`)}
   ${setPart('下載', '選用。接上 <a href="https://github.com/OpenListTeam/OpenList" target="_blank" rel="noreferrer">OpenList</a> 後會多一個「丟連結」分頁：貼上磁力連結，用 PikPak、115、迅雷或 qBittorrent 下載。網盤的帳號密碼都留在 OpenList。',
     `<div data-openlist>${openlistHtml()}</div>`)}
+  ${setPart('程式更新', '按下才會連到 GitHub，只查 The ArchiVe 的正式版本。下載後會核對 SHA-256，舊版和資料都會保留。',
+    '<button class="ctl" type="button" data-update="check">檢查更新</button><p class="note" role="status" data-update-note></p>')}
+  ${setPart('回報問題', '只複製版本、系統、片數、已開啟的來源和最近一次錯誤類別。貼出前請再看一下內容，截圖也請遮住個人資料。',
+    '<button class="ctl" type="button" data-support="1">複製回報資訊</button><pre class="note" data-report hidden></pre>')}
   ${ABOUT.program ? `<p class="note">版本 ${esc(ABOUT.program)}。<button class="ctl link" type="button" data-go="help" data-topic="update">怎麼換新版</button></p>` : ''}
 </div>`;
 };
@@ -157,6 +161,51 @@ async function askJob() {
   if (!jobRuns() && job.version !== ABOUT.version) { if (sameWaits) sameReload(); else newPage(); }
   if (jobRuns() || weeklyRuns()) jobTimer = setTimeout(askJob, JOB_ASK_MS);
 }
+async function copySupport() {
+  const info = await send('/api/support', {}), area = document.querySelector('[data-report]');
+  if (!info || !area) return;
+  area.hidden = false;
+  area.textContent = info.text;
+  try {
+    await (navigator.clipboard ? navigator.clipboard.writeText(info.text) : copyByHand(info.text));
+    alertBox('已複製回報資訊，沒有送出');
+  } catch { alertBox('請選取下方資訊，手動複製'); }
+}
+
+async function checkProgram(button) {
+  const note = document.querySelector('[data-update-note]'), act = button.dataset.update;
+  if (!note || button.disabled) return;
+  button.disabled = true;
+  note.textContent = act === 'check' ? '正在向 GitHub 查詢…' : '正在下載並核對檔案…';
+  const { said, error } = await ask('/api/update', { act, version: button.dataset.version || '' });
+  button.disabled = false;
+  if (!said) {
+    button.dataset.update = 'check';
+    button.textContent = '檢查更新';
+    note.textContent = error || '沒有完成，請稍後再試。';
+    return;
+  }
+  if (said.path) {
+    note.textContent = `已核對 SHA-256，檔案在 ${said.path}。關掉黑色視窗，再照「怎麼換新版」操作。`;
+    button.textContent = '下載完成';
+    button.disabled = true;
+  } else if (said.newer) {
+    button.dataset.update = 'download';
+    button.dataset.version = said.version;
+    button.textContent = '下載新版';
+    note.textContent = `找到 ${said.version}，下載後請自行解壓縮。`;
+  } else note.textContent = '目前沒有更新的正式版。';
+}
+
+async function retryTitle(button) {
+  button.disabled = true;
+  if (await send('/api/retry', { code: button.dataset.retry })) {
+    button.textContent = '已要求重試';
+    jobBegins('look');
+  }
+  button.disabled = false;
+}
+
 function settingsClick(e) {  // -> whether the press was for this page
   const at = key => e.target.closest(`[data-${key}]`)?.dataset, press = (key, act) => { const d = at(key); if (d) act(d); return !!d; };
   return press('go', d => d.topic ? openHelp(d.topic) : openTab(d.go))
@@ -169,6 +218,9 @@ function settingsClick(e) {  // -> whether the press was for this page
     || press('folder-remove', d => saveSettings({ folders: FOLDERS.filter(f => f !== d.folderRemove) }))
     || press('source-up', d => moveSource(d.sourceUp, -1))
     || press('source-down', d => moveSource(d.sourceDown, 1))
+    || press('update', () => checkProgram(e.target.closest('[data-update]')))
+    || press('support', copySupport)
+    || press('retry', () => retryTitle(e.target.closest('[data-retry]')))
     || press('scan', async () => { if (await send('/api/scan', {})) askJob(); })
     || press('weekly-get', async () => { if (await send('/api/weekly', {})) askJob(); })
     || press('weekly-new', async () => { weeklyAsked = true; if (await send('/api/weekly', {})) askJob(); })
@@ -184,6 +236,7 @@ function settingsClick(e) {  // -> whether the press was for this page
     || press('phone-act', d => phoneAct(d.phoneAct))
     || press('phone-forget', d => phoneAct('forget', d.phoneForget))
     || press('phone-at', d => { phonesAt = d.phoneAt; showPhones(phones); })
+    || press('identify', d => nameFile(e.target.closest('.fill'), d.identify))
     || press('skip', d => nameFile(e.target.closest('.fill'), d.skip === 'undo' ? '' : '-'));
 }
 function settingsChange(e) {
@@ -200,30 +253,45 @@ function settingsSubmit(e) {
 
 // --- 未查到 ---
 async function nameFile(form, code) {
-  if (!form || (!code && !form.matches('.fill-skipped'))) { alertBox('先填番號，例如 ABC-123'); return; }
+  if (!form || (!code && !form.matches('.fill-skipped'))) { alertBox('請選擇或填寫番號，例如 ABC-123'); return; }
   const said = await send('/api/code', { path: form.dataset.path || '', film: form.dataset.film || '', code });
   if (!said) return;
   form.outerHTML = `<p class="fill-done">${esc(form.dataset.name)} → ${said.code === '-' ? '不再列出' : esc(said.code || '重新辨認')}</p>`;
   jobBegins('scan');
 }
-function fillHtml({ path = '', film = '', name, where, size, guess }) {
-  return `<form class="fill" data-path="${esc(path)}" data-film="${esc(film)}" data-name="${esc(name)}"><div class="fill-file"><b>${esc(name)}</b><small>${esc([where, size].filter(Boolean).join(' · '))}</small></div>
-    <input name="code" aria-label="番號" placeholder="番號" value="${esc(guess)}" autocomplete="off" spellcheck="false"><button class="ctl" type="submit">存</button><button class="ctl" type="button" data-skip="1" title="不是要放進片庫的檔案">略過</button></form>`;
+function fillHtml({ path = '', film = '', name, where, size, guess, conflict, reason }) {
+  return `<form class="fill" data-path="${esc(path)}" data-film="${esc(film)}" data-name="${esc(name)}"><div class="fill-file"><b>${esc(name)}</b><small>${esc([where, size].filter(Boolean).join(' · '))}</small>
+    ${conflict ? `<small>番號不一致，確認前不會列入改名。請選擇要用的番號，或自行填寫。</small>
+    <button type="button" class="ctl" data-identify="${esc(guess)}">檔名 ${esc(guess)}</button>
+    <button type="button" class="ctl" data-identify="${esc(conflict)}">NFO ${esc(conflict)}</button>` : ''}
+    ${reason || ''}</div>
+    <input name="code" aria-label="番號" placeholder="番號" value="${esc(conflict ? '' : guess)}" autocomplete="off" spellcheck="false"><button class="ctl" type="submit">存</button><button class="ctl" type="button" data-skip="1" title="不是要放進片庫的檔案">略過</button></form>`;
+}
+function missingReason(code) {
+  const words = { off: '沒勾這個來源', unavailable: '尚未下載整包資料', silent: '網站沒回應或資料不完整', waiting: '這次還沒查', absent: '查不到片名或演員' };
+  const reasons = ABOUT.why?.[code] || {};
+  const lines = SOURCES.filter(s => reasons[s.id]).map(s => {
+    const reason = reasons[s.id];
+    const text = s.id === 'r18' && reason === 'absent' ? '整包資料裡沒有這部的片名或演員' : words[reason];
+    return `<small>${esc(s.name)} · ${esc(text)}</small>`;
+  });
+  if (SOURCES.some(s => reasons[s.id] && s.on)) lines.push(`<button type="button" class="ctl" data-retry="${esc(code)}">重試這部</button>`);
+  return lines.join('');
 }
 R.missing = () => {
-  const strays = (D.strays || []).filter(s => matchQ(s.path, s.guess)).map(s => {
+  const strays = (D.strays || []).filter(s => matchQ(s.path, s.guess, s.conflict || '')).map(s => {
     const [where, name] = splitPath(s.path);
-    return fillHtml({ path: s.path, name, where, size: libSize(s), guess: s.guess });
+    return fillHtml({ path: s.path, name, where, size: libSize(s), guess: s.guess, conflict: s.conflict });
   });
-  const films = missingFilms().filter(r => matchQ(r.code, r.file)).map(r => fillHtml({ film: r.code, name: r.file, where: r.folder, size: libSize(r), guess: r.code }));
+  const films = missingFilms().filter(r => matchQ(r.code, r.file)).map(r => fillHtml({ film: r.code, name: r.file, where: r.folder, size: libSize(r), guess: r.code, reason: missingReason(r.code) }));
   const skipped = (ABOUT.skipped || []).map(path => {
     const [where, name] = splitPath(path);
     return `<form class="fill fill-skipped" data-path="${esc(path)}" data-name="${esc(name)}"><div class="fill-file"><b>${esc(name)}</b><small>${esc(where)}</small></div><button class="ctl" type="button" data-skip="undo">復原</button></form>`;
   });
   const same = sameRows();
   const block = (title, note, rows) => rows.length ? `<section><h3>${title}（${rows.length}）</h3><p class="note">${note}</p>${rows.join('')}</section>` : '';
-  return `<div class="settings">${weeklyHint()}${block('認不出番號的檔案', '檔名和資料夾名都看不出是哪一部，或只是猜的。填好番號按「存」，檔案本身不會改名。', strays)}
-    ${block('查不到資料的影片', '番號認得，但勾選的來源都沒有這一部。番號認錯的話在這裡改；沒錯的話，可以到設定多勾幾個來源。', films)}
+  return `<div class="settings">${weeklyHint()}${block('需要確認番號的檔案', '番號不確定，或檔名和 NFO 寫的不一樣。填好番號按「存」，檔案本身不會改名。', strays)}
+    ${block('查不到資料的影片', '番號可能認錯，請對照檔名再修改。重試只查這一部，勾選的網路來源會收到番號。', films)}
     ${block('番號有好幾部片的', '不同的片用了同一個番號，程式分不出你的是哪一部，先用了其中一部。點番號打開，選對的那一部。', same)}
     ${skipped.length ? `<details class="fold"><summary>已略過 ${skipped.length} 個檔案</summary>${skipped.join('')}</details>` : ''}
     ${strays.length + films.length + same.length ? '' : '<div class="empty">每個檔案都查到了</div>'}</div>`;

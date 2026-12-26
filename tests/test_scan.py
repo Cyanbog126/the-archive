@@ -50,7 +50,6 @@ def test_versions_of_one_film_are_one_card_and_the_browser_gets_the_mp4(disk):
     (["abc00123hhb1", "abc00123hhb2"], ["ABC-123-CD1", "ABC-123-CD2"]), (["ABC-123-C-1", "ABC-123-C-2"], ["ABC-123-C-CD1", "ABC-123-C-CD2"]),
     (["ABC-123", "ABC-123-2"], ["ABC-123-CD1", "ABC-123-CD2"]), (["ABC-123-A", "ABC-123-B", "ABC-123-C"], ["ABC-123-CD1", "ABC-123-CD2", "ABC-123-CD3"]),
     (["ABC-123/CD1/ABC-123-CD1", "ABC-123/CD2/ABC-123-CD2"], ["ABC-123-CD1", "ABC-123-CD2"]),
-    (["ABC-123", "ABC-123-1"], ["", ""]),  # which comes first?
 ])
 def test_the_parts_of_a_film_in_order(disk, files, tidied):
     for name in reversed(files):
@@ -58,6 +57,15 @@ def test_the_parts_of_a_film_in_order(disk, files, tidied):
     [film] = scan([str(disk.root)]).films
     assert [f.tidy for f in film.files] == tidied and not film.others
     assert "" in tidied or names(film.files) == [f"{Path(name).name}.mp4" for name in files]
+
+
+@pytest.mark.parametrize("suffix", ["-1", "-CD1"])
+def test_whole_and_first_part_are_separate_and_neither_is_renamed(disk, suffix):
+    disk.film("ABC-123 extra.mp4")
+    disk.film(f"ABC-123{suffix} extra.mp4")
+    [film] = scan([str(disk.root)]).films
+    assert [len(c.files) for c in film.copies] == [1, 1]
+    assert all(not f.tidy for c in film.copies for f in c.files)
 
 
 @pytest.mark.parametrize("one, other", [("ABC-123 1080p", "ABC-123 720p"), ("ABC-123-v1", "ABC-123-v2"), ("ABC-123 title 1", "ABC-123 title 3"), ("ABC-123 title 1", "ABC-123 other 2")])

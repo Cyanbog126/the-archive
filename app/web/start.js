@@ -28,7 +28,7 @@ function startFolder(how) {  // -> [what changes while something runs, the rest]
   if (!FOLDERS.length) return ['', `<p>選你放影片的地方，裡面的資料夾也會一起找。只看不動，不會改到任何檔案。</p><div class="start-act">${filmsPicker()}</div>`];
   if (jobRuns() || !ABOUT.scanned || job?.version !== ABOUT.version) return [job?.error ? jobHtml() : jobRuns() ? jobHtml() : '<p>找影片中…</p>', `<p class="note">${esc(FOLDERS[0])}${more}</p>`];
   const strays = (D.strays || []).length;
-  return [jobHtml(), `<p>${strays ? `有 ${num(strays)} 個檔案認不出番號。${weekly.day ? '' : '<code>abc123</code> 這種沒有連字號的，做完下一步多半就認得出來。其他的'}在<button class="ctl link" type="button" data-go="missing">未查到</button>可以自己填。` : '這裡沒有找到影片。是不是選錯了資料夾？'}</p>
+  return [jobHtml(), `<p>${strays ? `有 ${num(strays)} 個檔案需要確認番號。${weekly.day ? '' : '<code>abc123</code> 這種沒有連字號的，做完下一步多半就認得出來。其他的'}在<button class="ctl link" type="button" data-go="missing">未查到</button>可以自己填。` : '這裡沒有找到影片。是不是選錯了資料夾？'}</p>
     <ul class="folders">${FOLDERS.map(f => `<li><span>${esc(f)}</span><button class="ctl" type="button" data-folder-remove="${esc(f)}">移除</button></li>`).join('')}</ul>${filmsPicker()}`];
 }
 function startWeekly(how) {

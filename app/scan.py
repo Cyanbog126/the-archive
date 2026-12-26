@@ -53,6 +53,7 @@ class Copy:
     height: int = 0
     seconds: float = 0
     codec: str = ""
+    parts: tuple[int, ...] = ()  # original numbers when one is missing
 
     @property
     def bytes(self) -> int:
@@ -120,6 +121,7 @@ class Stray:
     """A film file whose name does not say what it is, or not for sure."""
     file: File
     guess: str = ""
+    conflict: str = ""
 
 
 @dataclass
@@ -178,7 +180,10 @@ class _Folder:
 def _added(st: os.stat_result) -> str:
     """The day the file came to this disk. Its own date is often that of the release."""
     born = getattr(st, "st_birthtime", None) or (st.st_ctime if os.name == "nt" else st.st_mtime)
-    return date.fromtimestamp(born).isoformat()
+    try:
+        return date.fromtimestamp(born).isoformat()
+    except (OverflowError, ValueError, OSError):
+        return ""
 
 
 def _folders(root: Path, unreadable: list[str], seen: Callable[[int], None]) -> Iterator[_Folder]:
@@ -224,6 +229,9 @@ class _Found:
     file: File
     name: Name
     folder: _Folder
+    nfo: str = ""
+    mismatch: bool = False
+    ambiguous: bool = False
 
 
 def _nfo_beside(folder: _Folder, *stems: str) -> str:
@@ -263,6 +271,17 @@ def _settle_numbers(found: list[_Found]) -> list[_Found]:
     return [parts.get(f.file.path, f) for f in found]
 
 
+def _alike(code: str) -> tuple[str, str]:
+    """300MIUM-852 and MIUM-852, SERO-0011 and SERO-011: one film, written in two ways."""
+    label, _, number = code.rpartition("-")
+    return label.lstrip("0123456789"), number.lstrip("0")
+
+
+def _explicit_part(f: _Found) -> bool:
+    stem = PurePath(f.file.path).stem
+    return bool(PART_FOLDER.fullmatch(f.folder.path.name) or re.search(r"(?:cd|part|disc|disk|pt)[_ .-]*[0-9A-H]", stem, re.I))
+
+
 def _versions(found: list[_Found]) -> list[list[_Found]]:
     """The files of one code, each copy with its parts in order."""
     by_folder: dict[Path, list[_Found]] = defaultdict(list)
@@ -278,7 +297,9 @@ def _versions(found: list[_Found]) -> list[list[_Found]]:
     versions = []
     for files in groups.values():
         numbers = [f.name.part for f in files]
-        if 0 in numbers and 1 in numbers and len(numbers) > 2:
+        if 0 in numbers and 1 in numbers:
+            if len(numbers) == 2:
+                files = [replace(f, ambiguous=True) for f in files]
             versions.extend([f] for f in files if not f.name.part)
             files = [f for f in files if f.name.part]
             numbers = [f.name.part for f in files]
@@ -293,7 +314,9 @@ def _copy(version: list[_Found], code: str, language: Callable[[str], str], meas
     """measured: only when there are others to compare it with."""
     subs, copy = _subtitles(version, code, language), Copy(_with_tidy_names(version), burned=any(f.name.burned for f in version), uncut=any(m not in SIZES for f in version for m in f.name.marks),
                                                                made=next((m for f in version for m in f.name.marks if m in (LTX, RESTORED)), ""))
-    copy = replace(copy, subs=subs["zh"], ja_subs=subs["ja"])
+    numbers = tuple(f.name.part or 1 for f in version)
+    gaps = len(version) > 1 and numbers != tuple(range(1, len(version) + 1))
+    copy = replace(copy, subs=subs["zh"], ja_subs=subs["ja"], parts=numbers if gaps else ())
     if not measured:
         return copy
     looks = [measured(f.path) or {} for f in copy.files]
@@ -304,7 +327,7 @@ def _copy(version: list[_Found], code: str, language: Callable[[str], str], meas
 def _with_tidy_names(version: list[_Found]) -> tuple[File, ...]:
     """A file without a number beside others of its version is the first part. When there is a first part already, nobody can tell the order."""
     parts = [f.name.part or int(len(version) > 1) for f in version]
-    return tuple(replace(f.file, tidy=tidy(replace(f.name, part=n), PurePath(f.file.path).stem) if len(set(parts)) == len(parts) else "") for f, n in zip(version, parts, strict=True))
+    return tuple(replace(f.file, tidy=tidy(replace(f.name, part=n), PurePath(f.file.path).stem) if not f.ambiguous and len(set(parts)) == len(parts) else "") for f, n in zip(version, parts, strict=True))
 
 
 def _subtitles(version: list[_Found], code: str, language: Callable[[str], str]) -> dict[str, tuple[str, ...]]:
@@ -332,6 +355,7 @@ def _pictures(version: list[_Found], codes_here: int) -> tuple[str, ...]:
 def scan(roots: list[str], *, known: Callable[[str], bool] | None = None, said: Callable[[str, int], str] | None = None,
          said_path: Callable[[str, int], str] | None = None,
          language: Callable[[str], str] | None = None, read_nfo: Callable[[str], dict | None] | None = None,
+         runtime: Callable[[str], int] | None = None,
          measure: Callable[[str], dict | None] | None = None, seen: Callable[[int], None] = lambda n: None, arriving: tuple[str, ...] = ()) -> Report:
     """known: whether a source has a film under a code. said: the code the user typed for a file (name, bytes), "" when none, NOT_MINE to leave it out.
     said_path: the same with a full path, also used for skipped files.
@@ -344,6 +368,13 @@ def scan(roots: list[str], *, known: Callable[[str], bool] | None = None, said: 
     by_code: dict[str, list[_Found]] = defaultdict(list)
     codes_in: dict[Path, set[str]] = defaultdict(set)
     taken: set[str] = set()  # one folder may lie inside another one the user gave, in other letters: Windows does not tell D:\\Films from d:\\films
+    notes: dict[str, dict] = {}
+
+    def note(path: str) -> dict:
+        if path and path not in notes:
+            notes[path] = read_nfo(path) or {}
+        return notes.get(path, {})
+
     for root in roots:
         for folder in _folders(Path(root), report.unreadable, seen):
             for file in folder.videos:
@@ -356,25 +387,47 @@ def scan(roots: list[str], *, known: Callable[[str], bool] | None = None, said: 
                     report.skipped.append(file.path if said_path else path.name)
                     continue
                 name = named(code, path) if code else read_path(folder.inside / path.name, known)
-                if not name or not name.sure:  # what a media manager wrote down beats a guess
-                    beside = _nfo_beside(folder, path.stem)
-                    noted = read(((read_nfo(beside) or {}).get("code") or "")) if beside else None
-                    name = named(noted.code, path, last=False) if noted else name  # its own name still says which part it is, and whether it has subtitles
+                beside = _nfo_beside(folder, path.stem, name.code if name else path.stem)
+                noted = read(note(beside).get("code") or "")
+                if noted and (not name or not name.sure):
+                    name = named(noted.code, path, last=False)
                 if name and name.sure:
-                    by_code[name.code].append(_Found(file, name, folder))
+                    mismatch = bool(noted and _alike(noted.code) != _alike(name.code))
+                    if mismatch and not code:
+                        report.strays.append(Stray(file, name.code, noted.code))
+                        codes_in[folder.path].add(file.path)
+                        continue
+                    by_code[name.code].append(_Found(file, name, folder, "" if mismatch else beside, mismatch))
                     codes_in[folder.path].add(name.code)
                 elif file.bytes >= LEAST_STRAY_BYTES:
                     report.strays.append(Stray(file, name.code if name else ""))
                     codes_in[folder.path].add(file.path)
     for code, found in by_code.items():
-        versions = _versions(found)
-        made = [(_copy(v, code, language, measure if len(versions) > 1 else None), v) for v in versions]
+        versions = []
+        measured: dict[str, dict | None] = {}
+
+        def once(path: str) -> dict | None:
+            if path not in measured:
+                measured[path] = measure(path)
+            return measured[path]
+
+        for group in _versions(found):
+            # Bare numbers may be edition numbers. Keep explicit CD/Part sets together.
+            if len(group) > 1 and not any(_explicit_part(f) for f in group):
+                minutes = next((note(f.nfo)["runtime"] for f in group if note(f.nfo).get("runtime")), 0)
+                if not minutes and runtime:
+                    minutes = runtime(code)
+                if minutes and all(0.9 <= ((once(f.file.path) or {}).get("seconds") or 0) / (60 * minutes) <= 1.1 for f in group):
+                    versions.extend([replace(f, ambiguous=True)] for f in group)
+                    continue
+            versions.append(group)
+        made = [(_copy(v, code, language, once if len(versions) > 1 else None), v) for v in versions]
         made.sort(key=lambda pair: rank(pair[0]), reverse=True)
         copies, versions = zip(*made, strict=True)
         report.films.append(Film(
             code=code, copies=copies,
-            nfo=next(filter(None, (_nfo_beside(f.folder, PurePath(f.file.path).stem, code) for v in versions for f in v)), ""),
-            pictures=tuple(dict.fromkeys(p for v in versions for p in _pictures(v, len(codes_in[v[0].folder.path]))))))
+            nfo=next(filter(None, (f.nfo for v in versions for f in v)), ""),
+            pictures=tuple(dict.fromkeys(p for v in versions if not any(f.mismatch for f in v) for p in _pictures(v, len(codes_in[v[0].folder.path]))))))
     report.films.sort(key=shelf_order)
     report.seconds = time.monotonic() - began
     return report

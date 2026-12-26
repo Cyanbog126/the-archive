@@ -10,12 +10,12 @@ const playerOption = (value, text) => `<option value="${esc(value)}">${esc(text)
 // What is chosen, in words; the choice of the system lies over them, unseen
 const playerPick = (key, label, options = '') => `<label class="player-pick player-pick-${key}"><span>${label}</span><b data-player-now="${key}"></b>` +
   `<select class="player-action" data-player-${key} aria-label="${label}">${options}</select></label>`;
-function playerHtml(code, t, media) {
-  const parts = media.length > 1 ? playerPick('part', '影片分段', media.map((_, i) => playerOption(i + 1, `第 ${i + 1} 段`)).join('')) : '';
-  return `${playerTitle(code, t)}
+function playerHtml(code, t, media, row = {}) {
+  const parts = media.length > 1 ? playerPick('part', '影片分段', media.map((_, i) => playerOption(i + 1, `第 ${row.parts?.[i] || i + 1} 段`)).join('')) : '';
+  return `${playerTitle(code, row.missing ? { title_zh: missingParts(row) + '，請核對分段' } : t)}
     <button class="player-close" type="button" aria-label="關閉播放">✕</button>
     <div class="player-picture"><video controls playsinline preload="metadata"></video>
-      <div class="player-note">${playerResumeHtml()}<p class="player-loading" role="status" hidden></p></div></div>
+      <div class="player-note">${playerResumeHtml()}<div class="player-next" hidden><span role="status"></span><button class="player-action" type="button" data-player-next>現在播</button><button class="player-action" type="button" data-player-stay>取消</button></div><p class="player-loading" role="status" hidden></p></div></div>
     <div class="player-bar">${parts}${playerPick('sub', '字幕')}${playerPick('speed', '速度', PLAYER_SPEEDS.map(s => playerOption(s, `${s}×`)).join(''))}
       <button class="player-action player-toggle" type="button" aria-expanded="false" aria-controls="player-more">更多</button></div>
     <section class="player-more" id="player-more" aria-label="評分和標記">${playerWatchHtml()}</section>`;
@@ -66,7 +66,7 @@ function loadPlayerPart(p) {
   v.load();
   const hideLoading = watchPlayerLoading(v, box.querySelector('.player-loading'), signal);
   applyPlayerSpeed(p); applyPlayerSub(p);
-  if (many) showPlayerPick(box, 'part', String(part), `第 ${part} 段`);
+  if (many) showPlayerPick(box, 'part', String(part), `第 ${p.parts?.[part - 1] || part} 段`);
   v.play().catch(err => {
     if (signal.aborted || err?.name === 'AbortError') return;
     hideLoading();
@@ -79,6 +79,27 @@ function switchPlayerPart(p, n) {
   p.part = n;
   loadPlayerPart(p);
   return true;
+}
+// At the end of a part: the next one starts by itself unless he does something first; then the line stays, for him to press
+const PLAYER_NEXT_S = 5;
+function offerNextPart(p) {
+  const { box, v, part, media } = p, next = part + 1;
+  if (next > media.length || !playerSource) return;
+  const line = box.querySelector('.player-next'), text = line.querySelector('span'), stay = line.querySelector('[data-player-stay]');
+  const name = `第 ${p.parts?.[next - 1] || next} 段`, over = new AbortController(), { signal } = over;
+  let left = PLAYER_NEXT_S, timer = null;
+  const wait = () => { clearInterval(timer); timer = null; stay.hidden = true; text.textContent = `接下來是${name}`; };
+  const end = () => { clearInterval(timer); over.abort(); line.hidden = true; };
+  playerSource.signal.addEventListener('abort', end, { signal });  // another part, or closed
+  for (const type of ['play', 'seeking']) v.addEventListener(type, end, { signal });
+  for (const type of ['pointerdown', 'keydown']) box.addEventListener(type, () => { if (timer != null) wait(); }, { signal, capture: true });
+  line.querySelector('[data-player-next]').addEventListener('click', () => switchPlayerPart(p, next), { signal });
+  stay.addEventListener('click', wait, { signal });
+  stay.hidden = false; line.hidden = false;
+  const say = () => { text.textContent = `${left} 秒後播${name}`; };
+  timer = setInterval(() => { if (--left > 0) say(); else switchPlayerPart(p, next); }, 1000);
+  say();
+  if (!box.querySelector('.player-issue').hidden) wait();  // he is writing a note about this part
 }
 function listenToPlayer(p) {
   const { box, v } = p, chosen = (key, act) => { const el = box.querySelector(`[data-player-${key}]`); el.addEventListener('change', () => act(el.value)); };
@@ -107,11 +128,12 @@ function openPlayer(code, media) {
   const box = document.createElement('div');
   box.className = 'player'; box.dataset.code = code; box.tabIndex = -1;
   box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', code + ' 播放');
-  box.innerHTML = playerHtml(code, libTitle(r), media);
+  box.innerHTML = playerHtml(code, libTitle(r), media, r);
   const v = box.querySelector('video'), part = Number.isInteger(saved) && saved >= 1 && saved <= media.length ? saved : 1;
-  const p = { box, v, code, media, part, sub: 'zh' };
+  const p = { box, v, code, media, parts: r.parts, part, sub: 'zh' };
   listenToPlayer(p);
   watchPlayer = setupPlayerWatch(box, v, code, () => p.part, media.length, n => switchPlayerPart(p, n));
+  v.addEventListener('ended', () => offerNextPart(p));
   document.body.append(box); document.body.style.overflow = 'hidden';
   box.focus();  // not ✕: space would close it again
   loadPlayerPart(p);

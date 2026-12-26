@@ -44,7 +44,8 @@ function libSorted(rows) {
   const field = libSortField() === 'actress' ? 'added' : libSortField(), cmp = LIB_SORTS[field][2], dir = libSortDir(field), last = LIB_LAST[field] || (() => 0);
   return [...rows].sort((a, b) => last(a) - last(b) || dir * cmp(a, b));
 }
-const libSize = r => r.bytes > 0 ? (r.bytes / 1e9).toFixed(1) + ' GB' : '';
+const libSize = r => r.bytes > 0 ? copySize(r.bytes) : '';
+const missingParts = r => r?.missing?.length ? `少了第 ${r.missing.join('、')} 段` : '';
 function libCard(r) {
   const t = libTitle(r), sub = libSubOf(r), split = r.code.lastIndexOf('-');
   const names = (t.actresses || []).map(a => a.kanji).filter(Boolean);
@@ -54,7 +55,7 @@ function libCard(r) {
     : names.map(n => `<button class="lib-tag" type="button" lang="ja" data-lib-act="${esc(n)}" title="只看 ${esc(n)}">${esc(n)}</button>`).join('');
   const entry = WATCH[r.code], watched = libWatchOf(entry);
   const seen = seenPart(entry);
-  const flags = [sub === LIB_SUB_USUAL ? '' : `<span class="lib-flag lib-subs-${sub}">${LIB_SUB_BADGE[sub]}</span>`,
+  const flags = [r.missing ? `<span class="lib-flag">${esc(missingParts(r))}</span>` : '', sub === LIB_SUB_USUAL ? '' : `<span class="lib-flag lib-subs-${sub}">${LIB_SUB_BADGE[sub]}</span>`,
     watched === 'watched' ? '<span class="lib-flag">看過</span>' : ''].join('');
   const img = t.cover ? `<img loading="lazy" class="pl" src="${esc(t.cover)}" data-fallback="${esc(t.thumb)}" alt="">`
     : t.thumb ? `<img loading="lazy" src="${esc(t.thumb)}" alt="">` : '';
@@ -270,7 +271,7 @@ function renderLibrary() {
       <div class="lib-tag-head-meta"><span>${selTags.length ? `已選 ${selTags.length} 個 · 符合 ${rows.length} 部` : `可複選（須同時符合）· ${rows.length} 部`}</span>${selTags.length ? '<button class="ctl" type="button" data-lib-clear-tags-only="1">清除標籤</button>' : ''}</div>
       <input class="lib-tag-filter" type="search" placeholder="篩選標籤（中文、俗稱或日文）" aria-label="篩選片庫標籤" value="${esc(state.libTagFilter || '')}"></div>
       <div class="lib-actors lib-tag-list" role="group" aria-label="片庫標籤列表">${libTagDrawerRows(libTagTotal, libTagCount, selTagSet)}</div></aside>
-    <section class="lib-main" aria-label="片庫作品">${bar}${weeklyHint()}${tagSummary}${grid}</section></div>`;
+    <section class="lib-main" aria-label="片庫作品">${bar}${ABOUT.offline && !isOuting() ? `<p class="note">有 ${num(ABOUT.offline)} 部影片暫時讀不到全部檔案，先保留上次的資料。請確認硬碟或資料夾後重新掃描。</p>` : ''}${weeklyHint()}${tagSummary}${grid}</section></div>`;
 }
 R.library = renderLibrary;
 // Nothing to show yet: what to do about it

@@ -198,3 +198,10 @@ def test_opens_the_folder_or_the_player_of_the_computer(site, monkeypatch):
     assert opened == [("DUNE-007.mkv", True), ("DUNE-007.mkv", False)]
     (site.disk.root / "DUNE-007.mkv").unlink()
     assert site.post("/api/open", {"code": "DUNE-007"})[0] == 404 and len(opened) == 2
+
+
+def test_desktop_support_and_retry(site):
+    status, answer = site.post("/api/support", {})
+    assert status == 200 and "ABC-123" not in answer["text"]
+    assert site.post("/api/retry", {"code": "MADE-999"})[0] == 400
+    assert site.post("/api/update", {"act": "unsupported"})[0] == 400

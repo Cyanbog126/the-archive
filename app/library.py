@@ -3,6 +3,7 @@ import gzip
 import hashlib
 import json
 import os
+import platform
 import sys
 import threading
 import traceback
@@ -17,7 +18,7 @@ from .cache import Answers, FileFacts
 from .files import load_json, load_own, save_json
 from .measure import measure
 from .names import typed
-from .scan import NOT_MINE, Copy, File, Film, Stray, rank, scan, shelf_order
+from .scan import NOT_MINE, Copy, File, Film, Report, Stray, rank, scan, shelf_order
 from .sources import ALL, BY_ID, r18, web, weekly
 
 IDS = tuple(s.id for s in ALL)
@@ -46,9 +47,9 @@ class Result:
 def _result(kept: dict) -> Result:
     files = lambda rows: tuple(File(**f) for f in rows)  # noqa: E731
     try:
-        copies = lambda rows: tuple(Copy(**{**c, "files": files(c["files"]), "subs": tuple(c["subs"]), "ja_subs": tuple(c["ja_subs"])}) for c in rows)  # noqa: E731
+        copies = lambda rows: tuple(Copy(**{**c, "files": files(c["files"]), "parts": tuple(c.get("parts", ())), "subs": tuple(c["subs"]), "ja_subs": tuple(c["ja_subs"])}) for c in rows)  # noqa: E731
         return Result(tuple(Film(**{**f, "copies": copies(f["copies"]), "pictures": tuple(f["pictures"])}) for f in kept.get("films", ())),
-                      tuple(Stray(File(**s["file"]), s["guess"]) for s in kept.get("strays", ())), tuple(kept.get("skipped", ())), tuple(kept.get("unreadable", ())), kept.get("when", ""))
+                      tuple(Stray(File(**s["file"]), s["guess"], s.get("conflict", "")) for s in kept.get("strays", ())), tuple(kept.get("skipped", ())), tuple(kept.get("unreadable", ())), kept.get("when", ""))
     except (KeyError, TypeError) as error:  # written by another version: the next scan brings it all again
         print(f"[library] the last list cannot be read: {error!r}", file=sys.stderr, flush=True)
         return Result()
@@ -67,6 +68,8 @@ class Library:
         self.films: dict[str, Film] = {}
         self.pictures: dict[str, dict[str, str]] = {}
         self._shown: dict = {}
+        self.silent: set[tuple[str, str]] = set()
+        self.last_problem = ""  # only fixed categories, never exception messages
         self._for_phone: tuple[dict, Page] | None = None
         self.lock = threading.RLock()  # for what follows
         self.job = {"state": "idle", "files": 0, "done": 0, "total": 0, "error": ""}
@@ -200,7 +203,11 @@ class Library:
         def wanted(copy: Copy) -> int:
             first = copy.files[0]
             return 2 if first.path == wish["path"] else int(first.bytes == wish["bytes"] and Path(first.path).name == Path(wish["path"]).name)
-        return replace(film, copies=tuple(sorted(film.copies, key=lambda c: (wanted(c), rank(c)), reverse=True)))
+
+        def order(copy: Copy) -> tuple:
+            offline = self.result.unreadable and any(_inside(f.path, self.result.unreadable) for f in copy.files)
+            return not offline, wanted(copy), rank(copy)
+        return replace(film, copies=tuple(sorted(film.copies, key=order, reverse=True)))
 
     def fetch_weekly(self) -> None:
         """Fetches the newest file of r18.dev in the background, unless that is going on, and looks at everything again afterwards."""
@@ -269,7 +276,26 @@ class Library:
             self.job = {**self.job, "state": "scan" if folders else "look", "files": 0, "done": 0, "total": 0, "error": ""}
         threading.Thread(target=self._run, name="scan", daemon=True).start()
 
-    def _run(self, first: Callable[[], None] | None = None) -> None:
+    def support(self) -> str:
+        """Only allowlisted diagnostics. No log, paths, names, network addresses or device identifiers."""
+        system = platform.system()
+        if system == "Windows":
+            system += f" {platform.win32_ver()[0]} (build {sys.getwindowsversion().build})"
+        enabled = ", ".join(s.id for s in ALL if s.id in self.settings.on) or "無"
+        problem = "工作中斷" if self.job["error"] else self.last_problem or "無"
+        return (f"{config.NAME} {config.VERSION}\n系統 {system}\n片庫 {len(self.films)} 部\n"
+                f"已開啟來源 {enabled}\n最近一次錯誤（本次執行） {problem}")
+
+    def retry(self, code: str) -> None:
+        with self.lock:
+            if self.job["state"] != "idle":
+                raise ValueError("正在掃描，等它好了再按一次")
+            if code not in self.unknown():
+                raise ValueError("請重新整理未查到的清單")
+            self.job = {**self.job, "state": "look", "done": 0, "total": 1, "error": ""}
+        threading.Thread(target=self._run, kwargs={"retry": code}, name="retry", daemon=True).start()
+
+    def _run(self, first: Callable[[], None] | None = None, retry: str = "") -> None:
         doing, error = "改名" if first else "掃描", ""
         try:
             if first:
@@ -280,13 +306,25 @@ class Library:
                     folders, self.scan_wanted, self.again = self.scan_wanted, False, False
                 if folders:
                     self._scan()
-                self._look()
+                if retry and not folders and not self.again:
+                    settings = self.settings
+                    film = self.films.get(retry)
+                    if film:
+                        answers = {retry: self._offline(film)}
+                        self._ask_sites(answers, force=True)
+                        with self.lock:
+                            if settings is self.settings:
+                                self._refresh(film)
+                else:
+                    self._look()
+                retry = ""
                 with self.lock:
                     if not self.again:
                         self.job = {**self.job, "state": "idle"}
                         return
         except Exception as problem:  # noqa: BLE001  the thread must not die without a word
             traceback.print_exc()
+            self.last_problem = f"{doing}中斷"
             error = f"{doing}中斷了：{problem}"
         self.job = {**self.job, "state": "idle", "error": error}
 
@@ -300,28 +338,59 @@ class Library:
         report = scan(list(settings.folders), known=self.known(), said_path=said,
                       language=lambda path: self.facts.get("language", path, lambda p: subtitles.language(Path(p))) or "",
                       read_nfo=self._read_nfo if "nfo" in settings.on else lambda _: None,
+                      runtime=lambda code: (r18.look_up(code) or {}).get("runtime", 0) if "r18" in settings.on else 0,
                       measure=lambda path: self.facts.get("video", path, lambda p: measure(Path(p))), seen=lambda n: self.job.update(files=n), arriving=self.arriving())
         with self.lock:
             if settings is not self.settings:
                 self.scan_wanted = self.again = True
                 return
-            if self._moved(files):
+            if self._moved(files, tuple(report.unreadable)):
                 self.scan_wanted = self.again = True
-            offline = tuple(root for root in settings.folders if root in report.unreadable)
-            if offline:
-                present = {f.code for f in report.films}
-                report.films.extend(f for f in self._scoped(self.result, offline).films if f.code not in present)
-                report.films.sort(key=shelf_order)
+            if report.unreadable:
+                self.last_problem = "有檔案或資料夾讀不到"
+                self._restore_offline(report, {path for path, _ in files})
             self.result = Result(tuple(report.films), tuple(report.strays), tuple(report.skipped), tuple(report.unreadable[:MOST_UNREADABLE]), f"{datetime.now():%Y-%m-%d %H:%M}")
             save_json(self.data / "library.json", asdict(self.result), small=True)
 
-    def _moved(self, files: list[tuple[str, int]]) -> bool:
+    def _restore_offline(self, report: Report, live: set[str]) -> None:
+        # Keep only selected paths that could not be scanned, never deletions.
+        selected = self._scoped(self.result, self.settings.folders)
+        unreadable = tuple(report.unreadable)
+
+        def away(path: str) -> bool:
+            return path not in live and _inside(path, unreadable)
+
+        present = {f.code: f for f in report.films}
+        for old in selected.films:
+            current = present.get(old.code)
+            fresh = list(current.copies) if current else []
+            kept = []
+            for copy in old.copies:
+                missing = {f.path for f in copy.files if away(f.path)}
+                if not missing:
+                    continue
+                if len(missing) < len(copy.files):
+                    # A CD in another subfolder went offline. Only join it to the
+                    # exact remaining files of this same edition.
+                    rest = {(f.path, f.bytes) for f in copy.files if f.path not in missing}
+                    match = next((c for c in fresh if {(f.path, f.bytes) for f in c.files} == rest), None)
+                    if not match:
+                        continue
+                    fresh.remove(match)
+                kept.append(copy)
+            if kept:
+                present[old.code] = replace(current or old, copies=tuple(fresh + kept))
+        report.films = sorted(present.values(), key=shelf_order)
+        report.strays.extend(s for s in selected.strays if away(s.file.path))
+        report.skipped.extend(p for p in selected.skipped if away(p))
+
+    def _moved(self, files: list[tuple[str, int]], unreadable: tuple[str, ...] = ()) -> bool:
         """Files the user had said something about lie elsewhere now: their folder moved, or the disk has another letter. What he said goes along when it can
         only be this one: the same name, the same size to the byte, the old place empty, and no second file like it. -> whether anything did."""
         lost: dict[str, set[str]] = defaultdict(set)
         for key, code in self.codes.items():
             path = key.rpartition("|")[0]
-            lost[_like(key)].add(code if not _there(path) else "")  # "": it still lies where it was
+            lost[_like(key)].add(code if not _inside(path, unreadable) and not _there(path) else "")  # "": it still lies where it was
         new: dict[str, list[str]] = defaultdict(list)
         for path, size in files:
             if (like := _file_key(Path(path).name, size)) in lost:
@@ -347,7 +416,7 @@ class Library:
         """First what is on this computer, then the page, then the web sites for what is still missing, then the page again."""
         settings, films, found = self.settings, self.result.films, {}
         self.job = {**self.job, "state": "look", "total": len(films), "done": 0}
-        away = tuple(root for root in settings.folders if not os.path.isdir(root))
+        away = self.result.unreadable + tuple(root for root in settings.folders if not os.path.isdir(root))
         self.facts.away = lambda path: _inside(path, away)
         for film in films:
             found[film.code] = self._offline(film)
@@ -400,10 +469,10 @@ class Library:
         number = next((d["number"] for d in found.values() if d.get("number")), "")
         return {**found, "r18": r18.by_number(number) or {}} if number and found.get("r18") == {} else found
 
-    def _ask_sites(self, found: dict[str, dict[str, dict]]) -> bool:
+    def _ask_sites(self, found: dict[str, dict[str, dict]], *, force: bool = False) -> bool:
         """Asks for films that still lack something. -> whether there is anything new."""
         todo = [(source, code) for source in self.settings.on if BY_ID[source].online for code in found
-                if BY_ID[source].asked(code) and self.answers[source].due(code)]
+                if BY_ID[source].asked(code) and (force or self.answers[source].due(code))]
         silent: dict[str, int] = {}
         news = False
         self.job = {**self.job, "state": "look", "total": len(todo), "done": 0}
@@ -414,14 +483,18 @@ class Library:
             try:
                 details = BY_ID[source].look_up(code)
                 silent[source] = 0
-            except web.Silent as error:
+            except web.Silent:
                 silent[source] = silent.get(source, 0) + 1
-                print(f"[library] {error}", file=sys.stderr, flush=True)
+                self.silent.add((source, code))
+                self.last_problem = f"{source} 沒有完整回應"
+                news = True
                 continue
+            self.silent.discard((source, code))
+            news = True
             self.answers[source].put(code, details)
             self.answers[source].save(SAVE_EVERY)
             if details:
-                found[code], news = self._with_number({**found[code], source: details}), True
+                found[code] = self._with_number({**found[code], source: details})
         for answers in self.answers.values():
             answers.save()
         return news
@@ -429,6 +502,24 @@ class Library:
     def _merged(self, answers: dict[str, dict]) -> dict:
         merged = titles.merge([(source, answers.get(source) or {}) for source in self.settings.on])
         return {**merged, "same": answers["same"]} if answers.get("same") else merged
+
+    def _why(self, code: str, weekly_day: str) -> dict:
+        reasons = {}
+        for site in ALL:
+            key = site.id
+            if not site.asked(code):
+                continue
+            if key not in self.settings.on:
+                reasons[key] = "off"
+            elif key == "r18" and not weekly_day:
+                reasons[key] = "unavailable"
+            elif (key, code) in self.silent:
+                reasons[key] = "silent"
+            elif site.online and code not in self.answers[key].kept:
+                reasons[key] = "waiting"
+            else:
+                reasons[key] = "absent"
+        return reasons
 
     def _build(self, found: dict[str, dict[str, dict]]) -> None:
         """found: code -> source -> details. Without any (the program has just begun) the details of the last time count."""
@@ -438,7 +529,10 @@ class Library:
         films = [self._as_chosen(f) for f in self.result.films]
         self.films = {f.code: f for f in films}
         about = {**self.choices(), "scanned": self.result.when, "skipped": list(self.result.skipped), "unreadable": list(self.result.unreadable)}
+        if self.result.unreadable:
+            about["offline"] = sum(any(_inside(f.path, self.result.unreadable) for f in film.files) for film in films)
         self._shown = page.data(films, details, list(self.result.strays), about)
+        about["why"] = {code: self._why(code, about["weekly"]) for code in sorted(self.unknown())}
         self.page = _made(self._shown)
 
     def phone_page(self) -> Page:

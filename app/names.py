@@ -49,8 +49,9 @@ NUMBER_ONLY = (  # no site at all: only the way of writing tells them apart
 )
 _END = r"(?![0-9])(?!\s*[pi]\b)"  # not 1080p
 SHAPES = (  # (pattern, sure)
-    (re.compile(r"(?<![A-Za-z0-9])([0-9]{3}[A-Za-z]{2,6})[-_]([0-9]{3,4})" + _END, re.I), True),  # 300MIUM-852: the digits belong to the label
-    (re.compile(r"(?<![A-Za-z])([A-Za-z]{2,6})-([0-9]{3,5})" + _END, re.I), True),
+    (re.compile(r"(?<![A-Za-z0-9])([0-9]{3}[A-Za-z]{2,6})[-_]([0-9]{3,5})" + _END, re.I), True),  # 300MIUM-852: the digits belong to the label
+    (re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{2,6})-([0-9]{3,5})" + _END, re.I), True),
+    (re.compile(r"(?<![A-Za-z0-9])(?!3DSVR|(?:1080|2160)p|[0-9]{2}fps)(?:[0-9]{1,2}|[0-9]{4,})([A-Za-z]{2,6})-([0-9]{3,5})" + _END, re.I), True),  # 0912ABC-123: a date in front; 9SONE-123: SONE-123 for renting
     (re.compile(r"(?<![A-Za-z0-9])([0-9]?[A-Za-z][A-Za-z0-9]{1,6})-([0-9]{3,5})" + _END, re.I), True),  # T28-567, 3DSVR-0123
     (re.compile(r"(?<![A-Za-z])([A-Za-z]{2,6})-([0-9]{2})" + _END, re.I), True),
     (re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{2,6})_([0-9]{3,5})" + _END, re.I), False),
@@ -110,7 +111,10 @@ def _details(rest: str, whole: str, code: str) -> dict:
     begin = m.end() if (m := MARK_BEFORE.match(rest)) else 0
     behind, part = rest[begin:], 0
     found = (PART.match(behind) if PART_GAP.match(behind) else None) or PART_LATER.search(behind)
-    if found and (number := int(next(filter(None, found.groups())))) <= MOST_PARTS:
+    if explicit := re.match(r"^[-_. ]*part[-_. ]*([A-H])(?=$|[-_. ])", behind, re.I):
+        part = ord(explicit[1].upper()) - ord("A") + 1
+        rest = rest[:begin] + behind[explicit.end():]
+    elif found and (number := int(next(filter(None, found.groups())))) <= MOST_PARTS:
         part, rest = number, (rest[:begin] + behind[:found.start()]).rstrip("-_. ") + behind[found.end():]
     letter = "" if part else (m[1].upper() if (m := LETTER.match(behind) or LETTER.match(rest)) else "")  # ABC-123-C-A: the A
     return {"part": part, "letter": letter, "burned": bool(BURNED.match(rest) or BURNED_LAST.search(rest) or BURNED_WORDS.search(whole)),
@@ -161,6 +165,8 @@ def readings(text: str) -> Iterator[Name]:
         for m in pattern.finditer(whole):
             if _is_label(m[1], m[2]) and (found := name(written(m[1], m[2]), sure, m.end())):
                 yield found
+    if m := re.fullmatch(r"[NK]\d{4}", whole, re.I):
+        yield Name("TOKYO-HOT-" + whole.upper(), False)
     for pattern, form in NUMBER_ONLY:
         for m in pattern.finditer(whole):
             if found := name(form.format(*m.groups()), False, m.end()):
@@ -170,7 +176,7 @@ def readings(text: str) -> Iterator[Name]:
 def read(text: str, known: Callable[[str], bool] | None = None) -> Name | None:
     """The code in the text. `known` says whether a source has a film under a code: it settles what the shape leaves open."""
     found = list(readings(text))
-    if known:
+    if known and not re.fullmatch(r"[NK]\d{4}", clean(text), re.I):
         for one in found:
             if known(one.code):
                 return replace(one, sure=True)
@@ -192,6 +198,7 @@ def named(code: str, path: PurePath, *, last: bool = True) -> Name:
     if own:
         return replace(own, code=code, sure=True)
     whole = clean(path.stem)
+    last = last and whole.upper() != code
     found = PART_WORD.search(whole) or (PART_LAST.search(whole) if last else None)
     rest = whole[:found.start()] + whole[found.end():] if found else whole
     return Name(code, True, part=int(found[1]) if found else 0, burned=bool(BURNED_WORDS.search(whole)), tail=words(rest), marks=_marks("", whole, code))
