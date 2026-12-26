@@ -59,8 +59,8 @@ def test_a_file_without_an_index(tmp_path, data):
     assert index(path) is None or index(path).keys  # never half of one
 
 
-def test_pieces_are_not_shorter_than_they_should_be():
-    assert pieces((0.0, 1.0, 2.0, 5.0, 5.1, 9.0, 30.0)) == (0.0, 5.0, 9.0, 30.0)
+def test_pieces_are_about_a_second_and_begin_at_key_pictures_where_they_can():
+    assert pieces((0.0, 1.0, 2.0, 4.4, 4.5, 5.6), 8.9) == (0.0, 1.0, 2.0, 3.0, 4.4, 5.6, 6.6, 7.6)
 
 
 @pytest.mark.parametrize("data, says", [(mkv(codec=b"V_VP9"), "VP9"), (mkv(private=b"\1\x6e\0\x28"), "10 bit"), (mkv(codec=b"V_OTHER"), "不認得"), (b"\0" * 900, "沒有索引")])
@@ -94,23 +94,31 @@ def reel(path) -> Reel:
 
 
 def moments(front: bytes, piece: bytes) -> list[float]:
-    clock, at, out = stream._clock(front[front.index(b"moov") - 4:]), 0, []
+    """When its pictures are shown."""
+    clock, out, moof = stream._clock(front[front.index(b"moov") - 4:]), [], b""
     for kind, body, end in stream._boxes(piece):
         if kind == b"moof":
-            out.append(stream._moment(piece[body - 8:end], clock))
-    return out
+            moof = piece[body - 8:end]
+        else:
+            out += [shown / clock for _, shown, _, _ in stream._samples(moof, piece[body - 8:end])]
+    return sorted(out)
 
 
 @needs_ffmpeg
 @pytest.mark.parametrize("sound", ["ac3", "aac"])
 def test_every_piece_begins_where_the_list_says(tmp_path, sound):
     one = reel(film(tmp_path / "a.mkv", sound=sound))
-    assert one.starts == (0.0, 5.0, 10.0, 16.0, 22.0) and one.playlist().count("#EXTINF") == 5
+    assert {0.0, 5.0, 10.0, 16.0, 22.0} < set(one.starts) and len(one.starts) == one.playlist().count("#EXTINF") == 30
     front = one.front()
-    in_order = [one.piece(n) for n in range(5)]
-    for n in (3, 0, 4, 2, 1):  # jumps, also back; 1 and 3 have another key frame close behind
-        jumped = one.piece(n)
-        assert moments(front, jumped)[0] == pytest.approx(one.starts[n], abs=.002) == moments(front, in_order[n])[0], n
+    in_order = [moments(front, one.piece(n)) for n in range(30)]
+    every = sum(in_order, [])
+    assert len(every) == 750 and max(b - a for a, b in zip(sorted(every), sorted(every)[1:])) == pytest.approx(.04, abs=.002)  # each once, none missing
+    for n in (18, 5, 23, 0, 16, 8, 10):  # jumps, also back, also a short way; 5 and 16 have another key picture close behind
+        jumped = moments(front, one.piece(n))
+        assert jumped[0] == pytest.approx(one.starts[n], abs=.015), n  # a player takes this for the time the list promised
+        assert len([t for t in jumped if t >= one.starts[n] - .001]) >= len(in_order[n]), n
+        keys = [k for k in one.film.keys if k <= one.starts[n]]
+        assert len(jumped) >= round((one.starts[n] - keys[-1]) * 25), n  # with everything since the key picture
     one.stop()
     assert one._run is None
 
@@ -145,7 +153,7 @@ def test_a_jump_ends_the_waiting_for_the_old_place(tmp_path, monkeypatch):
         pass
     with one._change:
         one._jumps += 1
-        one._start(4)
+        one._start(4, True)
     old.join(5)
     assert said
     one.stop()
@@ -172,9 +180,9 @@ def test_a_phone_plays_an_mkv(site, phone, monkeypatch):  # noqa: F811
     assert phone.act("/api/play", {"code": "TEST-001"})[1]["parts"][0]["stream"] is True and json.loads(phone.get("/api/status")[1])["mkv"]
     where = f"/stream/TEST-001/1/{VIEWER}/"
     status, body, headers = phone.get(where + "list.m3u8")
-    assert status == 200 and headers["Content-Type"] == "application/vnd.apple.mpegurl" and b"4.m4s" in body and str(site.disk.root).encode() not in body
+    assert status == 200 and headers["Content-Type"] == "application/vnd.apple.mpegurl" and b"\n29.m4s" in body and str(site.disk.root).encode() not in body
     assert phone.get(where + "front.mp4")[1][4:8] == b"ftyp" and phone.get(where + "2.m4s")[1][4:8] == b"moof"
-    assert phone.get(where + "5.m4s")[0] == phone.get(where + "other")[0] == 404 == phone.get(f"/stream/ABC-123/1/{VIEWER}/list.m3u8")[0]
+    assert phone.get(where + "30.m4s")[0] == phone.get(where + "other")[0] == 404 == phone.get(f"/stream/ABC-123/1/{VIEWER}/list.m3u8")[0]
     site.door.streams.stop()
 
 

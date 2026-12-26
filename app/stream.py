@@ -2,13 +2,16 @@
 pieces of a few seconds, and the phone asks for one after the other (HLS). The pieces stay in memory until the phone has them; nothing is written, and the
 file is only read.
 
-Where a piece begins is known beforehand from the index of the file, so a phone may ask for any of them. Going on is one FFmpeg that keeps running and waits
-when it is far enough ahead; a jump ends it and starts another at that place."""
+Where the picture can begin is known beforehand from the index of the file, so all pieces are, and a phone may ask for any of them. Going on is one FFmpeg that
+keeps running and waits when it is far enough ahead; a jump ends it and starts another at that place. A player begins only when it has two or three whole pieces,
+so they are short, or a slow connection waits for ever; most of them begin in the middle, and the first one after a jump brings along what the picture needs."""
 import math
+import struct
 import subprocess
 import threading
 import time
 from bisect import bisect_right
+from collections.abc import Iterator
 from pathlib import Path
 from typing import BinaryIO
 
@@ -18,10 +21,11 @@ from .measure import Index, index
 
 KINDS = frozenset((".mkv",))
 PLAYS = frozenset(("H.264", "H.265"))
-PIECE_SECONDS = 4.0       # at least; it goes on to the next moment at which the picture can begin
+PIECE_SECONDS = 1.0
+FRAGMENT = "200000"       # what FFmpeg puts out at a time, in millionths of a second: small enough to be sorted into pieces
 SLACK = .008              # times in an MKV are rounded to a thousandth of a second
 SEEK_EARLY = 3 / 23       # FFmpeg looks that much before the wanted moment when a picture may refer to later ones
-AHEAD, MOST_HELD = 3, 64 << 20  # pieces made before they are asked for
+AHEAD, MOST_HELD = 12, 64 << 20  # pieces made before they are asked for
 IDLE_SECONDS = 30         # nobody asked: he paused or closed the film. The next question starts again
 WAIT_SECONDS = 45         # a hard disk that sleeps needs its time
 MOST_BOX = 1 << 30
@@ -37,16 +41,18 @@ class Overtaken(ConnectionAbortedError):
     """The same player has jumped to another place meanwhile and waits for this no longer."""
 
 
-def pieces(keys: tuple[float, ...]) -> tuple[float, ...]:
-    """When each piece begins."""
+def pieces(keys: tuple[float, ...], end: float) -> tuple[float, ...]:
+    """When each piece begins: at a key picture wherever that leaves none that is very short."""
     out = [keys[0]]
-    for key in keys:
-        if key - out[-1] >= PIECE_SECONDS:
+    for key in (*keys[1:], end):
+        while key - out[-1] >= PIECE_SECONDS * 1.5:
+            out.append(round(out[-1] + PIECE_SECONDS, 3))
+        if key < end and key - out[-1] >= PIECE_SECONDS / 2:
             out.append(key)
     return tuple(out)
 
 
-def _boxes(data: bytes, at: int = 0, end: int | None = None):
+def _boxes(data: bytes, at: int = 0, end: int | None = None) -> Iterator[tuple[bytes, int, int]]:
     """(kind, where its contents begin, where it ends)"""
     end = len(data) if end is None else end
     while at + 8 <= end:
@@ -89,6 +95,64 @@ def _moment(moof: bytes, clock: int) -> float | None:
     return None
 
 
+def _samples(moof: bytes, data: bytes) -> Iterator[tuple[int, int, bytes, bytes]]:
+    """(when it is decoded, when it is shown, flags, its bytes) of every picture in this fragment. data: the box behind it."""
+    whole = moof + data
+    for kind, body, stop in _boxes(moof, *_find(moof, b"moof")):
+        rows = list(_boxes(moof, body, stop)) if kind == b"traf" else []
+        head = next((at for name, at, _ in rows if name == b"tfhd"), 0)
+        if not head or _u32(moof, head + 4) != 1:
+            continue
+        says, at, default = _u32(moof, head) & 0xFFFFFF, head + 8 + 8 * bool(_u32(moof, head) & 1) + 4 * bool(_u32(moof, head) & 2), {}
+        for bit in (0x08, 0x10, 0x20):  # how long, how large, flags, for those that do not say it themselves
+            if says & bit:
+                default[bit] = _u32(moof, at)
+                at += 4
+        since, _ = _find(moof, b"tfdt", at=body, end=stop)
+        now = int.from_bytes(moof[since + 4:since + (12 if moof[since] else 8)], "big")
+        for name, run, _ in rows:
+            if name != b"trun":
+                continue
+            says, count, place, at = _u32(moof, run) & 0xFFFFFF, _u32(moof, run + 4), _u32(moof, run + 8), run + 12
+            first = _u32(moof, at) if says & 4 else None
+            at += 4 * bool(says & 4)
+            for i in range(count):
+                row = {}
+                for bit in (0x100, 0x200, 0x400, 0x800):
+                    if says & bit:
+                        row[bit] = _u32(moof, at)
+                        at += 4
+                size, flags = row.get(0x200, default.get(0x10, 0)), first if first is not None and not i else row.get(0x400, default.get(0x20, 0))
+                later = row.get(0x800, 0)
+                yield now, now + later - (later >> 31 << 32), flags.to_bytes(4, "big"), whole[place:place + size]
+                now += row.get(0x100, default.get(0x08, 0))
+                place += size
+
+
+def _u32(data: bytes, at: int) -> int:
+    return int.from_bytes(data[at:at + 4], "big")
+
+
+def _box(kind: bytes, *body: bytes) -> bytes:
+    inside = b"".join(body)
+    return struct.pack(">I4s", len(inside) + 8, kind) + inside
+
+
+def lead(fragments: list[tuple[bytes, bytes]], begin: int) -> bytes:
+    """What a player has to decode before it can show the picture at `begin`, as one fragment without sound. They were to be seen before it, so each gets the
+    shortest time there is, right before `begin`: a player takes the first moment in a piece for the one the list promised, and would run late otherwise."""
+    rows = [row for moof, data in fragments for row in _samples(moof, data)]
+    early = sorted(shown for _, shown, _, _ in rows if shown < begin)
+    rank = {shown: begin - len(early) + i for i, shown in enumerate(early)}
+    start = max(0, begin - len(rows))
+    table = b"".join(struct.pack(">I4si", len(body), flags, rank.get(shown, shown) - start - i) for i, (_, shown, flags, body) in enumerate(rows))
+
+    def moof(place: int) -> bytes:
+        return _box(b"moof", _box(b"mfhd", bytes(8)), _box(b"traf", _box(b"tfhd", struct.pack(">III", 0x020008, 1, 1)), _box(b"tfdt", struct.pack(">IQ", 1 << 24, start)),
+                                                            _box(b"trun", struct.pack(">IIi", 1 << 24 | 0xE01, len(rows), place), table)))
+    return moof(len(moof(0)) + 8) + _box(b"mdat", *(body for _, _, _, body in rows)) if rows else b""
+
+
 def _read(pipe: BinaryIO) -> tuple[bytes, bytes]:
     """(kind, the whole box); (b"", b"") at the end."""
     head = pipe.read(8)
@@ -111,7 +175,7 @@ class Reel:
 
     def __init__(self, path: Path, film: Index, program: str) -> None:
         self.path, self.film, self.program = path, film, program
-        self.starts = pieces(film.keys)
+        self.starts = pieces(film.keys, film.seconds)
         self._change = threading.Condition()
         self._front = b""
         self._held: dict[int, bytes] = {}
@@ -120,6 +184,7 @@ class Reel:
         self._turn = 0      # goes up with every start and stop; a thread of an older turn has nothing to say any more
         self._making = 0    # the piece the running one is at
         self._wanted = 0
+        self._last = -1     # the piece asked for before this one
         self._asked = 0.0
         self._failed = ""
 
@@ -127,7 +192,7 @@ class Reel:
         lengths = [b - a for a, b in zip(self.starts, (*self.starts[1:], max(self.film.seconds, self.starts[-1] + .1)), strict=True)]
         rows = [f"#EXTINF:{length:.3f},\n{n}.m4s" for n, length in enumerate(lengths)]
         return "\n".join(("#EXTM3U", "#EXT-X-VERSION:7", f"#EXT-X-TARGETDURATION:{math.ceil(max(lengths))}", "#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-PLAYLIST-TYPE:VOD",
-                          "#EXT-X-INDEPENDENT-SEGMENTS", '#EXT-X-MAP:URI="front.mp4"', *rows, "#EXT-X-ENDLIST", ""))
+                          '#EXT-X-MAP:URI="front.mp4"', *rows, "#EXT-X-ENDLIST", ""))
 
     def front(self) -> bytes:
         """What comes before all pieces: how picture and sound are packed."""
@@ -140,17 +205,19 @@ class Reel:
         until = time.monotonic() + WAIT_SECONDS
         with self._change:
             self._asked = time.monotonic()
+            jumped = n is not None and n not in (self._last, self._last + 1)
             if n is not None:
-                self._wanted = n
+                self._wanted = self._last = n
                 for old in [k for k in self._held if k < n - 1]:
                     del self._held[old]
                 self._change.notify_all()  # it may go on
 
             def have() -> bytes | None:
                 return self._front or None if n is None else self._held.get(n)
-            if have() is None and (not self._run or n is not None and not self._making <= n <= self._making + AHEAD):
+            again = have() is None and (not self._run or n is not None and not self._making <= n <= self._making + AHEAD)
+            if again or jumped and self.starts[n] not in self.film.keys:  # one that was made for going on does not do after a jump
                 self._jumps += 1
-                self._start(self._wanted)
+                self._start(self._wanted, jumped)
             jumps = self._jumps
             while (found := have()) is None:
                 if n is not None and self._jumps != jumps:
@@ -176,26 +243,27 @@ class Reel:
             self._end()
             self._held.clear()
 
-    def _start(self, n: int, early: float = SEEK_EARLY) -> None:
+    def _start(self, n: int, jumped: bool, early: float = SEEK_EARLY) -> None:
         self._end()
         self._held.clear()
         self._making, self._failed = n, ""
+        key = self.film.keys[max(0, bisect_right(self.film.keys, self.starts[n] + SLACK) - 1)]
         sound = ("copy",) if self.film.sound.startswith("A_AAC") else ("aac", "-b:a", "192k", "-ac", "2")
         # FFmpeg marks the first bit of AAC with a time before 0 where the film begins; an index of an mp4 has no such times
-        said = [self.program, "-nostdin", "-hide_banner", "-v", "error", "-noaccurate_seek", *(("-ss", f"{self.starts[n] + early + .001:.3f}") if n else ()), "-copyts", "-i", f"file:{disk_path(self.path)}",
+        said = [self.program, "-nostdin", "-hide_banner", "-v", "error", "-noaccurate_seek", *(("-ss", f"{key + early + .001:.3f}") if n else ()), "-copyts", "-i", f"file:{disk_path(self.path)}",
                 "-map", "0:V:0", "-c:v", "copy", *(("-tag:v", "hvc1") if self.film.codec == "H.265" else ()), *(("-map", "0:a:0", "-bsf:a", "noise=drop=lt(pts\\,0)", "-c:a", *sound) if self.film.sound else ()),
-                "-map_metadata", "-1", "-map_chapters", "-1", "-movflags", FLAGS, "-f", "mp4", "pipe:1"]
+                "-map_metadata", "-1", "-map_chapters", "-1", "-movflags", FLAGS, "-frag_duration", FRAGMENT, "-f", "mp4", "pipe:1"]
         try:
             self._run = subprocess.Popen(said, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=QUIET)
         except OSError as error:  # a virus scanner has taken it away, for example
             raise Broken("打不開 FFmpeg") from error
-        threading.Thread(target=self._make, args=(self._run, self._turn, n, early), name="stream", daemon=True).start()
+        threading.Thread(target=self._make, args=(self._run, self._turn, n, key, jumped, early), name="stream", daemon=True).start()
 
-    def _make(self, run: subprocess.Popen, turn: int, n: int, early: float) -> None:
+    def _make(self, run: subprocess.Popen, turn: int, n: int, key: float, jumped: bool, early: float) -> None:
         failed = ""
         try:
             with run.stdout as pipe:
-                failed = self._sort(pipe, turn, n, early, run)
+                failed = self._sort(pipe, turn, n, key, jumped, early, run)
         except (OSError, ValueError, IndexError, subprocess.TimeoutExpired) as error:
             failed = str(error) or "broken"
         run.kill()
@@ -205,24 +273,30 @@ class Reel:
                 self._run, self._failed = None, failed
                 self._change.notify_all()
 
-    def _sort(self, pipe: BinaryIO, turn: int, n: int, early: float, run: subprocess.Popen) -> str:
+    def _sort(self, pipe: BinaryIO, turn: int, n: int, key: float, jumped: bool, early: float, run: subprocess.Popen) -> str:
         """Puts what comes into its pieces. -> what went wrong"""
         front, clock, now, parts = b"", 1, n, []
-        first = True
+        first, fresh, before = True, True, []  # before: from the key picture to the wanted place
         while True:
             kind, box = _read(pipe)
             if kind == b"moof":
                 at = _moment(box, clock)
                 _, data = _read(pipe)
-                to = now if at is None else bisect_right(self.starts, at + SLACK) - 1
-                if first and at is not None and to > n and early:  # it stepped over the wanted place, which has another close behind it
+                to = now if at is None else max(n, bisect_right(self.starts, at + SLACK) - 1)
+                if fresh and at is not None and at > key + SLACK and early:  # it stepped over the wanted place, which has another close behind it
                     with self._change:
                         if self._turn == turn:
-                            self._start(n, 0)
+                            self._start(n, jumped, 0)
                     return ""
-                if to < n or first and at is None:
-                    continue  # it began earlier than asked
-                first = False
+                fresh = fresh and at is None
+                if first and (at is None or at < self.starts[n] - SLACK):
+                    if at is not None and at > key - SLACK and jumped:  # who goes on has these already
+                        before.append((box, data))
+                    continue
+                if first:
+                    first = False
+                    parts.append(lead(before, round(self.starts[n] * clock)))
+                    before = []
                 if to > now:
                     self._keep(turn, now, to, b"".join(parts))
                     now, parts = to, []

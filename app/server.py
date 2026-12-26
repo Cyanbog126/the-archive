@@ -1,5 +1,6 @@
 """What a page of ours may ask for wherever it is open: the library, films in pieces, pictures, subtitles, what was watched, links to hand over. Nothing here changes a setting or
 says where a film lies: a phone gets all of it (phones.py), and what only the computer itself may do stands in desk.py."""
+import gzip
 import json
 import os
 import re
@@ -186,7 +187,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             reel = self.streams.reel(viewer, path)
             if what == "list.m3u8":
-                return self._send(200, reel.playlist().encode(), "application/vnd.apple.mpegurl")
+                rows, zipped = reel.playlist().encode(), "gzip" in self.headers.get("Accept-Encoding", "")  # two hours are 170 KB, and it is asked for twice
+                return self._send(200, gzip.compress(rows) if zipped else rows, "application/vnd.apple.mpegurl", {"Content-Encoding": "gzip"} if zipped else None)
             if n and int(n) >= len(reel.starts):
                 raise Refused(404, "沒有這一段")
             self._send(200, reel.piece(int(n)) if n else reel.front(), "video/mp4")
