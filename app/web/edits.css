@@ -1,0 +1,33 @@
+.detail-lib-btns:has([data-edit-film]) { flex-wrap: wrap; row-gap: 4px; }
+.fill-file [data-edit-film] { color: var(--accent); margin-inline-end: 12px; }
+.fill-file button + [data-edit-film] { margin-inline-start: 12px; }
+.outing [data-edit-film], .outing .film-editor, .film-editor [hidden] { display: none !important; }
+.film-editor { width: min(520px, 94vw); max-height: 90vh; max-height: 90dvh; padding: 0; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--panel); color: var(--ink); overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
+.film-editor::backdrop { background: #0009; }
+.film-editor form { padding: 20px 20px 0; }
+.film-editor h2 { margin: 0; font-size: var(--t4); }
+.film-editor small, .edit-field details { display: block; color: var(--muted); font-size: var(--t2); font-weight: 400; }
+.film-editor h2 small { display: inline; margin-left: 6px; font-family: var(--code); }
+.edit-field { margin-top: 14px; }
+.edit-label { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; min-height: 36px; }
+.edit-label label { font-weight: 600; }
+.edit-label span { color: var(--accent); font-size: var(--t1); }
+.edit-label button { margin-left: 8px; font-size: var(--t2); }
+.edit-field input { display: block; width: 100%; min-width: 0; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line);
+  font: inherit; font-size: var(--t3); color: inherit; background: var(--bg); }
+.edit-field details { margin-top: 6px; }
+.edit-field summary { cursor: pointer; }
+.edit-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.edit-chips:not(:empty) { margin-bottom: 8px; }
+.edit-chips button, .edit-options button { border: 0; font: inherit; color: inherit; background: var(--control); cursor: pointer; overflow-wrap: anywhere; }
+.edit-chips button { border-radius: 18px; padding: 6px 12px; }
+.edit-chips b { margin-left: 4px; color: var(--accent); }
+.edit-options { max-height: 32vh; overflow: auto; }
+.edit-options button { display: flex; width: 100%; align-items: center; gap: 10px; text-align: left; padding: 8px 12px; min-height: 42px; outline-offset: -2px; }
+.edit-options button:hover, .edit-chips button:hover { background: var(--accent-soft); }
+.edit-options .face { width: 36px; height: 36px; flex: none; font-size: var(--t3); }
+.edit-options button > small { margin-left: auto; white-space: nowrap; }
+.edit-foot { position: sticky; bottom: 0; background: var(--panel); padding: 14px 0; margin-top: 10px; border-top: 1px solid var(--line); }
+.edit-foot > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 16px; align-items: center; }
+.edit-foot [role="alert"]:not(:empty) { margin-bottom: 8px; color: var(--accent); justify-content: flex-start; }

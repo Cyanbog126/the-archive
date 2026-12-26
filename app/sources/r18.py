@@ -181,6 +181,18 @@ def knows(code: str) -> bool:
         return bool(_number(db, code))
 
 
+def actresses(ids: set[int]) -> dict[int, dict]:
+    """Look up saved cast members by stable id, even if their names have changed."""
+    if not ids or not path().exists():
+        return {}
+    try:
+        with _open() as db:
+            rows = [dict(row) for who in ids if (row := db.execute("SELECT * FROM actress WHERE id = ?", (who,)).fetchone())]
+    except sqlite3.Error:  # the last page still opens with the saved names
+        return {}
+    return {a["id"]: a for a in from_r18({"actresses": rows})["cast"]}
+
+
 def people(name: str) -> list[int]:
     """The actresses with this name, or with it as a part of 新名（旧名）."""
     if not norm(name) or not path().exists():

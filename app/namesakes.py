@@ -19,6 +19,10 @@ def _stem(number: str) -> tuple:
     return (m[1], m[2], int(m[3])) if m else (number,)
 
 
+def same_number(one: str, other: str) -> bool:
+    return _stem(one) == _stem(other)
+
+
 def _days(one: dict, other: dict) -> float:
     try:
         return abs((date.fromisoformat(one["release"]) - date.fromisoformat(other["release"])).days)
@@ -28,7 +32,7 @@ def _days(one: dict, other: dict) -> float:
 
 def _same_film(one: dict, other: dict) -> bool:
     """Two editions with one code. In doubt they are two films: one line too many does no harm, a film nobody can choose does."""
-    if _stem(one["number"]) == _stem(other["number"]):
+    if same_number(one["number"], other["number"]):
         return True
     a, b = bare(one["title"]), bare(other["title"])
     if a and b and (a == b or min(len(a), len(b)) >= LEAST_TITLE and (a in b or b in a) or SequenceMatcher(None, a, b).ratio() >= ALIKE):

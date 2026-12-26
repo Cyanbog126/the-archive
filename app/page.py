@@ -10,8 +10,8 @@ from .scan import Film, Stray, rank
 
 WEB = Path(__file__).resolve().parent / "web"
 HEAD_JS = ("world.js", "comic-art.js", "comic.js", "disguise.js", "outing.js")  # have to run before the first picture is drawn
-STYLES = ("base.css", "library.css", "shelf.css", "detail.css", "copies.css", "same.css", "her.css", "player.css", "analysis.css", "settings.css", "start.css", "links.css", "rename.css", "grow.css", "outing.css")
-MAIN_JS = ("core.js", "catalog.js", "swipe.js", "playback.js", "watch.js", "player.js", "shelf.js", "library.js", "copies.js", "same.js", "detail.js", "jacket.js", "her.js",
+STYLES = ("base.css", "library.css", "shelf.css", "detail.css", "copies.css", "same.css", "edits.css", "her.css", "player.css", "analysis.css", "settings.css", "start.css", "links.css", "rename.css", "grow.css", "outing.css")
+MAIN_JS = ("core.js", "catalog.js", "swipe.js", "playback.js", "watch.js", "player.js", "shelf.js", "library.js", "copies.js", "same.js", "edits.js", "detail.js", "jacket.js", "her.js",
            "overlays.js", "analysis-data.js", "analysis-charts.js", "analysis-events.js", "settings.js", "phones.js", "start.js", "help.js", "links.js", "rename.js", "grow.js", "nav.js", "main.js")
 MANY_ACTRESSES = 5    # such a title is a compilation: it counts for none of them
 MANY_MINUTES = 480

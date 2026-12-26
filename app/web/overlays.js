@@ -5,7 +5,7 @@ const lbState = { open: false, images: [], idx: 0, code: '', trigger: null };
 let overlayDepth = 0, unwindPending = 0, unwindTimer = null;
 function syncBodyScroll() {
   if (!document.body?.style) return;
-  const locked = !!document.querySelector?.('.player') || detailState.open || lbState.open;
+  const locked = !!document.querySelector?.('.player') || detailState.open || lbState.open || !!editor?.box.open;
   document.body.style.overflow = locked ? 'hidden' : '';
 }
 function pushOverlayState(payload) {
@@ -257,6 +257,8 @@ function closeLightbox(opts = {}) {
 function handleOverlayPopstate(e) {
   if (unwindPending > 0) { unwindPending--; return; }
   const st = e?.state;
+  if (editor?.box.open) { editor.back(); return; }
+  if (st?.overlay === 'edit') { history.back(); return; }
   closePlayer({ popHistory: false });
   if (st?.player) { history.back(); return; }  // forwards to a film that was closed: it does not start by itself
   if (st && st.overlay === 'lightbox') {
@@ -290,6 +292,7 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
 // The page was loaded again while a title was open: its place in the history is still there, so going back keeps working
 function reopenOverlay(place) {
   const st = history.state;
+  if (st?.overlay === 'edit') { history.back(); return; }
   if (st?.player) { history.back(); return; }  // the film is gone: to what it was opened from
   if (!st?.overlay) return;
   const known = herOf(st.code) ? herKnown(herOf(st.code)) : titleKnown(st.code);

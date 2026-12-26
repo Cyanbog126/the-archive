@@ -17,7 +17,7 @@ from test_server import OURS, asker, site  # noqa: F401  the fixture
 
 IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15"
 OTHER = "192.168.1.77"  # where another phone would ask from
-DESK_ONLY = ["/api/scan", "/api/settings", "/api/folders", "/api/folders/ask", "/api/code", "/api/open", "/api/weekly", "/api/phones", "/api/openlist", "/api/openlist/folders", "/api/rename", "/api/copy", "/api/film", "/api/retry", "/api/support", "/api/update"]
+DESK_ONLY = ["/api/scan", "/api/settings", "/api/folders", "/api/folders/ask", "/api/code", "/api/open", "/api/weekly", "/api/phones", "/api/openlist", "/api/openlist/folders", "/api/rename", "/api/copy", "/api/film", "/api/edit", "/api/retry", "/api/support", "/api/update"]
 
 
 def connect(site):

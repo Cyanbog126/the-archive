@@ -244,7 +244,7 @@ function renderDetailSheet(code, sourceTab = 'library', stack = [code], draw = f
     const progress = watched === 'partial' && entry?.dur > 0 ? Math.min(100, 100 * entry.pos / entry.dur) : 0;
     const btns = playButton(lib, 'detail-play-btn')
       + (draw ? '<button class="detail-again-btn" type="button" data-draw-again="1" title="放回架上，換一本">再抽一本</button>' : '')
-      + folderButton(lib, 'detail-finder-btn');
+      + folderButton(lib, 'detail-finder-btn') + editButton(code);
     const pills = [
       `<span class="detail-pill detail-sub-${sub}">${LIB_SUB_BADGE[sub]}</span>`,
       watched === 'partial' ? `<span class="detail-pill detail-pill-watch">${esc(seenText(entry))}</span>` : '',

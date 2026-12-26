@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
-from . import config, namesakes, nfo, page, pictures, subtitles, titles, works
+from . import config, edits, namesakes, nfo, page, pictures, subtitles, titles, works
 from .cache import Answers, FileFacts
 from .diskpaths import disk_path
 from .files import load_json, load_own, save_json
@@ -63,6 +63,8 @@ class Library:
         self.codes: dict[str, str] = load_own(data / "codes.json")  # "full path|bytes" -> what the user said it is
         self.chosen: dict[str, dict] = load_own(data / "copies.json")  # code -> {"path", "bytes"} of the first file of the copy that plays, when the user chose one
         self.meant: dict[str, str] = load_own(data / "namesakes.json")  # code -> FANZA's number of the film the user meant, where several have that code
+        self.edits = load_own(data / "edits.json")
+        self._sources: dict = {}
         self.facts = FileFacts(data / "cache" / "files.json")
         self.answers = {s.id: Answers(data / "cache" / f"{s.id}.json") for s in ALL if s.online}
         self.result = _result(load_json(data / "library.json", {}, dict))
@@ -132,7 +134,11 @@ class Library:
                 self.start(folders=folders or nfo_changed)
         return self.choices()
 
-    def name_files(self, code: str, *, path: str = "", film: str = "") -> str:
+    def name_files(self, code: str, *, path: str = "", film: str = "", warnings: list[str] | None = None) -> str:
+        with self.lock:
+            return self._name_files(code, path, film, warnings)
+
+    def _name_files(self, code: str, path: str, film: str, warnings: list[str] | None) -> str:
         """The user says which film a file (or every file of a film) is; "" takes that back. -> the code as it was understood."""
         if code not in ("", NOT_MINE):
             if not (clean := typed(code)):
@@ -151,6 +157,16 @@ class Library:
         kept = {k: v for k, v in self.codes.items() if k not in keys and not (_like(k) in like and not _there(k.rpartition("|")[0]))}
         codes = {**kept, **{k: code for k in keys if code}}
         save_json(self.data / "codes.json", codes)
+        if film in self.films and film in self.edits and code not in ("", NOT_MINE, film):
+            if code in self.edits or code in self.films or any(f.code == code for f in self.result.films):
+                if warnings is not None:
+                    warnings.append(f"新番號已有影片或修改紀錄，手動修改的資料留在 {film}。")
+            else:
+                try:
+                    self._save_edits(edits.moved(self.edits, film, code, self._sources.get(film, {})))
+                except OSError:
+                    save_json(self.data / "codes.json", self.codes)
+                    raise
         self.codes = codes
         return code
 
@@ -191,6 +207,51 @@ class Library:
             if not busy:
                 self._refresh(film)
         return busy
+
+    def _save_edits(self, saved: dict) -> None:
+        save_json(self.data / "edits.json", saved)
+        self.edits = saved
+
+    def _source(self, code: str) -> dict:
+        if code not in self.films or not any(f.code == code for f in self.result.films):
+            raise ValueError("找不到這部片，請重新掃描")
+        source = self._sources.get(code, {})
+        # Older caches did not keep the number of a film with no namesakes.
+        if not edits.number(source) and "r18" in self.settings.on:
+            editions = r18.editions(code)
+            if editions and len(namesakes.apart(editions)) == 1:
+                return {**source, "number": editions[0]["number"]}
+        return source
+
+    def editing(self, code: str) -> dict:
+        """Only the computer may see which fields were changed and what the sources say."""
+        with self.lock:
+            source = self._source(code)
+            _, patch = edits.entry(self.edits.get(code, {}), source)
+            current = edits.apply(source, patch, r18.actresses({a["id"] for a in patch.get("cast", []) if "id" in a}))
+            return {"number": edits.number(source), "edited": list(patch), "source": edits.fields(source), "current": edits.fields(current)}
+
+    def edit(self, code: str, changes: dict, number: str | None = None) -> bool:
+        """Patch just the fields sent by the computer. Return whether a job is still building the page."""
+        with self.lock:
+            source = self._source(code)
+            if number is not None and number != edits.number(source):
+                raise ValueError("這個番號的影片已換過，請重新開啟修改資料")
+            rows = self.edits.get(code, {})
+            key, patch = edits.entry(rows, source)
+            patch.update(edits.checked(changes))
+            rows = {**rows, key: {k: v for k, v in patch.items() if v is not None}}
+            if not rows[key]:
+                del rows[key]
+            saved = {**self.edits, code: rows}
+            if not rows:
+                del saved[code]
+            self._save_edits(saved)
+            busy = self.job["state"] != "idle"
+            self.again = self.again or busy
+            if not busy:
+                self._build({})
+            return busy
 
     def _refresh(self, film: Film) -> None:
         details = load_json(self.data / "cache" / "details.json", {}, dict)
@@ -447,7 +508,11 @@ class Library:
         for source, answers in self.answers.items():
             if source in self.settings.on:
                 out[source] = answers.get(film.code) or {}
-        return self._of_one(film, same, out) if len(same) > 1 else self._with_number(out)
+        if len(same) > 1:
+            return self._of_one(film, same, out)
+        if same:
+            out["r18"] = {**out["r18"], "number": same[0][0]["number"]}
+        return self._with_number(out)
 
     def _of_one(self, film: Film, films: list[list[dict]], found: dict[str, dict]) -> dict[str, dict]:
         """Several films have this code: only what is about the right one, with the list of them ("same") for the page."""
@@ -462,7 +527,7 @@ class Library:
             right = {source: d if source == "r18" or source in fits else {} for source, d in right.items()}
             if not right["r18"].get("cover") and not right["r18"].get("thumb") and "nfo" in right:
                 right["nfo"] = {**{kind: beside[kind] for kind in ("cover", "thumb") if kind in beside}, **right["nfo"]}
-        return {**right, "same": {"on": on, "by": by, "seconds": seconds, "films": [namesakes.line(f) for f in films]}}
+        return {**right, "same": {"editions": [e["number"] for e in films[on]], "on": on, "by": by, "seconds": seconds, "films": [namesakes.line(f) for f in films]}}
 
     @staticmethod
     def _with_number(found: dict[str, dict]) -> dict[str, dict]:
@@ -502,7 +567,11 @@ class Library:
 
     def _merged(self, answers: dict[str, dict]) -> dict:
         merged = titles.merge([(source, answers.get(source) or {}) for source in self.settings.on])
-        return {**merged, "same": answers["same"]} if answers.get("same") else merged
+        if same := answers.get("same"):
+            merged["same"] = same
+        elif number := answers.get("r18", {}).get("number"):
+            merged["number"] = number
+        return merged
 
     def _why(self, code: str, weekly_day: str) -> dict:
         reasons = {}
@@ -532,7 +601,11 @@ class Library:
         about = {**self.choices(), "scanned": self.result.when, "skipped": list(self.result.skipped), "unreadable": list(self.result.unreadable)}
         if self.result.unreadable:
             about["offline"] = sum(any(_inside(f.path, self.result.unreadable) for f in film.files) for film in films)
-        self._shown = page.data(films, details, list(self.result.strays), about)
+        self._sources = details
+        visible, bound = edits.overlay({code: details.get(code, {}) for code in self.films}, self.edits)
+        if bound != self.edits:
+            self._save_edits(bound)
+        self._shown = page.data(films, visible, list(self.result.strays), about)
         about["why"] = {code: self._why(code, about["weekly"]) for code in sorted(self.unknown())}
         self.page = _made(self._shown)
 

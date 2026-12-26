@@ -38,9 +38,10 @@
     b.setAttribute('aria-pressed', String(isOn()));
   };
   const apply = on => {
+    if (on) window.pauseEditor?.();
     if (on) window.leaveHiddenPage?.();  // nav.js
     root.classList.toggle('outing', on);
-    if (on) disguise.on(); else { disguise.off(); uncover(false); }
+    if (on) disguise.on(); else { disguise.off(); uncover(false); window.resumeEditor?.(); }
     if (gone) cover();
     showButton();
   };

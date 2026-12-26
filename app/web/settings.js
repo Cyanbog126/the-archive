@@ -158,7 +158,8 @@ async function askJob() {
   if (jobRuns()) fillPart('ren-bar', renBarHtml()); else if (ran && state.tab === 'rename') askRen();  // another list now
   if (file) file.innerHTML = weeklyHtml();
   if (scan) scan.disabled = jobRuns() || !FOLDERS.length;
-  if (!jobRuns() && job.version !== ABOUT.version) { if (sameWaits) sameReload(); else newPage(); }
+  if (!jobRuns() && sameWaits) sameReload();  // an edit may keep the same visible value
+  else if (!jobRuns() && job.version !== ABOUT.version) newPage();
   if (jobRuns() || weeklyRuns()) jobTimer = setTimeout(askJob, JOB_ASK_MS);
 }
 async function copySupport() {
@@ -256,7 +257,7 @@ async function nameFile(form, code) {
   if (!form || (!code && !form.matches('.fill-skipped'))) { alertBox('請選擇或填寫番號，例如 ABC-123'); return; }
   const said = await send('/api/code', { path: form.dataset.path || '', film: form.dataset.film || '', code });
   if (!said) return;
-  form.outerHTML = `<p class="fill-done">${esc(form.dataset.name)} → ${said.code === '-' ? '不再列出' : esc(said.code || '重新辨認')}</p>`;
+  form.outerHTML = `<p class="fill-done">${esc(form.dataset.name)} → ${said.code === '-' ? '不再列出' : esc(said.code || '重新辨認')}${said.warning ? '。' + esc(said.warning) : ''}</p>`;
   jobBegins('scan');
 }
 function fillHtml({ path = '', film = '', name, where, size, guess, conflict, reason }) {
@@ -276,6 +277,7 @@ function missingReason(code) {
     return `<small>${esc(s.name)} · ${esc(text)}</small>`;
   });
   if (SOURCES.some(s => reasons[s.id] && s.on)) lines.push(`<button type="button" class="ctl" data-retry="${esc(code)}">重試這部</button>`);
+  lines.push(editButton(code, '自己填'));
   return lines.join('');
 }
 R.missing = () => {

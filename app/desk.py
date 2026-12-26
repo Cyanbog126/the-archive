@@ -37,7 +37,7 @@ class Desk(Handler):
     def acts(self) -> dict[str, Act]:
         return {**super().acts(), "/api/scan": self._scan, "/api/settings": self.library.change, "/api/folders": self._folders, "/api/folders/ask": lambda wish: folders.choose(), "/api/code": self._code, "/api/open": self._open,
                 "/api/weekly": self._weekly, "/api/phones": self._phones, "/api/openlist": self._openlist, "/api/openlist/folders": self._openlist_folders,
-                "/api/rename": self._rename, "/api/copy": self._copy, "/api/film": self._mean,
+                "/api/rename": self._rename, "/api/copy": self._copy, "/api/film": self._mean, "/api/edit": self._edit,
                 "/api/update": self._update, "/api/retry": self._retry, "/api/support": lambda wish: {"text": self.library.support()}}
 
     def _update(self, wish: dict) -> dict:
@@ -64,11 +64,21 @@ class Desk(Handler):
 
     def _code(self, wish: dict) -> dict:
         said = text_of(wish, "code")
-        code = self.library.name_files(said, path=text_of(wish, "path"), film=text_of(wish, "film"))
+        warnings = []
+        code = self.library.name_files(said, path=text_of(wish, "path"), film=text_of(wish, "film"), warnings=warnings)
         if said and not code:
             raise ValueError(f"「{said}」看起來不是番號")
         self.library.start()
-        return {"code": code}
+        return {"code": code, "warning": warnings[0]} if warnings else {"code": code}
+
+    def _edit(self, wish: dict) -> dict:
+        code = text_of(wish, "code")
+        if wish.keys() == {"code"}:
+            return self.library.editing(code)
+        if wish.keys() - {"code", "changes", "number"}:
+            raise ValueError("修改資料的欄位有誤")
+        number = text_of(wish, "number") if "number" in wish else None
+        return {"busy": self.library.edit(code, wish.get("changes"), number)}
 
     def _open(self, wish: dict) -> dict:
         film, which = self._film(text_of(wish, "code")), text_of(wish, "copy")
