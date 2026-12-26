@@ -1,0 +1,33 @@
+/* 外出模式: a collection of comics. disguise.js changes the words and paints the pictures (--art, drawn by comic.js); here is where they
+   go, and what a collection of comics would not have disappears. Without --art a plain colour shows: nothing real ever does. A video he left is
+   covered in base.css. */
+
+/* Pictures. One with display: none is not fetched either, as long as it is a lazy one. */
+html.outing img { display: none !important; }  /* nothing may outrank it */
+html.outing [style*="--tone"] { background: var(--art, hsl(var(--tone) 24% 36%)); color: transparent; }
+html.outing .face { font-size: 0; }
+html.outing :is(.lib-ph, .detail-sim-ph) { visibility: hidden; }
+/* boxes that took their height from the picture */
+html.outing :is(.detail-cover-btn, .detail-cover-ph) { aspect-ratio: 800 / 538; cursor: default; pointer-events: none; }
+html.outing .detail-cover-ph { font-size: 0; }
+html.outing .spine-peek::before { content: ""; display: block; aspect-ratio: 379 / 538; border-radius: 3px; background: var(--art, var(--control)); }
+/* an issue has a longer name than a code */
+html.outing { --code: "Avenir Next Condensed", "Bahnschrift Condensed", Bahnschrift, -apple-system, system-ui, sans-serif; }
+
+/* number and name on a spine, in the colours of the masthead (--side, --fill) */
+html.outing .spine :is(.spine-code, .spine-title) { overflow: hidden; }
+html.outing .spine .spine-code { top: 0; bottom: auto; height: calc(var(--spine-h) * .104); padding: 0; writing-mode: horizontal-tb; background: #fff6e0; color: #17151f; border-bottom: 3px solid #17151f;
+  font: 800 calc(var(--spine-h) * .046)/calc(var(--spine-h) * .096) "Futura-CondensedExtraBold", "AvenirNextCondensed-Heavy", Impact, sans-serif; letter-spacing: 0; text-align: center; }
+html.outing .spine .spine-title { top: calc(var(--spine-h) * .104); max-height: none; padding: 7px 0 6px; writing-mode: vertical-rl; text-orientation: upright; background: var(--side, #17151f); color: var(--fill, #fff6e0);
+  border-bottom: 3px solid #17151f; font: 600 calc(var(--spine-h) * .053)/calc(var(--spine-h) * 41 / 538) "PingFang TC", "Microsoft JhengHei", sans-serif; letter-spacing: 1px; -webkit-text-stroke: 2.5px #17151f; paint-order: stroke fill; }
+@media (max-width: 760px) { html.outing .lib-code { font-size: 17px; } html.outing .lib-date { display: none; } }
+
+/* What a shelf of comics does not have: files, folders, downloads, settings, stills, other names and readings, help, sources */
+html.outing :is([data-group="links"], [data-group="settings"], #subnav :is([data-tab="missing"], [data-tab="copies"]), .copies-sec, .same-sec, #stats, .hint, [data-go], .detail-ext, .detail-file, [data-open-lib], .lib-btns .note, .detail-lib-btns .note, [data-menu="about"]),
+html.outing :is(.reading, .detail-act-sub, .detail-title-ja) { display: none !important; }
+html.outing .detail-sec:has(.detail-gallery) { display: none !important; }
+/* a link would show its address below, and lead there */
+html.outing a[target="_blank"] { pointer-events: none; }
+/* what he typed: dots, unless he is typing; the analysis would say it once more */
+html.outing input[type="search"]:not(:focus) { -webkit-text-security: disc; }
+html.outing [data-ana-rm="q"] { display: none !important; }

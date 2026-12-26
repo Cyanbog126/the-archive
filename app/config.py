@@ -1,0 +1,66 @@
+"""What the user has chosen, and where this program keeps its own files."""
+import os
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from .files import load_own, save_json
+
+VERSION = "2026.12.26-5"  # the day it was made, as the settings page shows it
+NAME = "我的片庫"  # shown at the top of the page
+PORT = 8770
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def data_folder() -> Path:
+    """Everything this program writes. SHELF_DATA puts it somewhere else."""
+    return Path(os.environ.get("SHELF_DATA") or ROOT / "data")
+
+
+@dataclass(frozen=True)
+class Settings:
+    folders: tuple[str, ...] = ()
+    sources: tuple[str, ...] = ()  # ids in the order they are believed
+    on: tuple[str, ...] = ()       # those that are asked
+
+
+def _folders(names: tuple[str, ...] | None) -> tuple[str, ...] | None:
+    """Each once, written in one way: Windows does not tell D:\\Films\\ from d:\\films."""
+    if names is None:
+        return None
+    once: dict[str, str] = {}
+    for name in names:
+        once.setdefault(os.path.normcase(os.path.normpath(name)), str(Path(name)))
+    return tuple(once.values())
+
+
+def _names(value: object) -> tuple[str, ...] | None:
+    return tuple(dict.fromkeys(value)) if isinstance(value, list) and all(isinstance(v, str) for v in value) else None
+
+
+def changed(now: Settings, wish: dict, known: tuple[str, ...]) -> Settings:
+    """now with what the page asks for. ValueError with words for the user when that makes no sense."""
+    folders, sources, on = (_names(wish.get(key)) if key in wish else getattr(now, key) for key in ("folders", "sources", "on"))
+    if None in (folders, sources, on) or not {*sources, *on} <= set(known):
+        raise ValueError("設定的內容不對")
+    folders = _folders(folders)
+    for folder in folders:
+        if folder not in now.folders and not (os.path.isabs(folder) and os.path.isdir(folder)):
+            raise ValueError(f"找不到這個資料夾：{folder}")
+    return Settings(folders, sources, on)
+
+
+def load(path: Path, known: tuple[str, ...], default_on: tuple[str, ...]) -> Settings:
+    """known: every source there is. One the file has never heard of comes last, on if it is on for a newcomer."""
+    kept = load_own(path)
+    folders, sources, on = (_names(kept.get(key)) or () for key in ("folders", "sources", "on"))
+    new = tuple(s for s in known if s not in sources)
+    return Settings(_folders(folders), tuple(s for s in sources if s in known) + new, tuple(s for s in on if s in known) + tuple(s for s in new if s in default_on))
+
+
+def save(path: Path, settings: Settings) -> None:
+    save_json(path, {"folders": list(settings.folders), "sources": list(settings.sources), "on": list(settings.on)})
+
+
+def with_order(settings: Settings) -> Settings:
+    """`on` in the order of `sources`."""
+    return replace(settings, on=tuple(s for s in settings.sources if s in settings.on))

@@ -1,0 +1,133 @@
+// 播放器: the picture first. player.css puts what stands around it under the picture (upright), on the black edge
+// beside it (on its side) or in one line above it (laptop); on these two, what he needs rarely is in a panel over the picture.
+const PLAYER_SPEEDS = ['0.75', '1', '1.25', '1.5', '2'];
+let playerSpeed = '1';
+try { const stored = localStorage.getItem('shelf-player-speed'); if (PLAYER_SPEEDS.includes(stored)) playerSpeed = stored; } catch (e) {}
+const PLAYER_TRACKS = [['zh', 'zh-Hant', '中文', 'subs'], ['ja', 'ja', '日文', 'jasubs']], PLAYER_NO_SUB = ['off', '', '關閉'];
+
+const playerTitle = (code, t) => `<div class="player-title"><b>${esc(code)}</b><span${t.title_zh ? '' : ' lang="ja"'}>${esc(t.title_zh || t.title || '')}</span></div>`;  // 外出模式 leaves the code
+const playerOption = (value, text) => `<option value="${esc(value)}">${esc(text)}</option>`;
+// What is chosen, in words; the choice of the system lies over them, unseen
+const playerPick = (key, label, options = '') => `<label class="player-pick player-pick-${key}"><span>${label}</span><b data-player-now="${key}"></b>` +
+  `<select class="player-action" data-player-${key} aria-label="${label}">${options}</select></label>`;
+function playerHtml(code, t, media) {
+  const parts = media.length > 1 ? playerPick('part', '影片分段', media.map((_, i) => playerOption(i + 1, `第 ${i + 1} 段`)).join('')) : '';
+  return `${playerTitle(code, t)}
+    <button class="player-close" type="button" aria-label="關閉播放">✕</button>
+    <div class="player-picture"><video controls playsinline preload="metadata"></video>
+      <div class="player-note">${playerResumeHtml()}<p class="player-loading" role="status" hidden></p></div></div>
+    <div class="player-bar">${parts}${playerPick('sub', '字幕')}${playerPick('speed', '速度', PLAYER_SPEEDS.map(s => playerOption(s, `${s}×`)).join(''))}
+      <button class="player-action player-toggle" type="button" aria-expanded="false" aria-controls="player-more">更多</button></div>
+    <section class="player-more" id="player-more" aria-label="評分和標記">${playerWatchHtml()}</section>`;
+}
+function showPlayerPick(box, key, value, text) {
+  box.querySelector(`[data-player-${key}]`).value = value;
+  box.querySelector(`[data-player-now="${key}"]`).textContent = text;
+}
+function showPlayerMore(box, open) {
+  box.classList.toggle('player-open', open);
+  box.querySelector('.player-toggle').setAttribute('aria-expanded', String(open));
+}
+function closePlayerMore() {  // false when there was nothing to close: upright it is no panel, and its button is not on the page
+  const box = document.querySelector('.player'), toggle = box?.querySelector('.player-toggle');
+  if (toggle?.getAttribute?.('aria-expanded') !== 'true' || !toggle.getClientRects().length) return false;
+  showPlayerMore(box, false);
+  toggle.focus();
+  return true;
+}
+
+// --- one title: p = { box, v, code, media: one entry for each part, part: from 1, sub: what he chose } ---
+const playerSub = ({ media, part, sub }) => sub === 'off' || media[part - 1][sub] ? sub : media[part - 1].zh ? 'zh' : 'off';
+function showPlayerSub({ box, v }) {  // what is on, also when he chose it in the menu of the video itself
+  const on = Array.from(v.textTracks).find(t => t.mode === 'showing')?.language;
+  const [key, , label] = PLAYER_TRACKS.find(([, lang]) => lang === on) || PLAYER_NO_SUB;
+  showPlayerPick(box, 'sub', key, label);
+}
+function applyPlayerSub(p) {
+  const lang = PLAYER_TRACKS.find(([k]) => k === playerSub(p))?.[1];
+  for (const track of Array.from(p.v.textTracks)) track.mode = track.language === lang ? 'showing' : 'disabled';
+  showPlayerSub(p);
+}
+function applyPlayerSpeed({ box, v }) {
+  v.defaultPlaybackRate = v.playbackRate = Number(playerSpeed);
+  showPlayerPick(box, 'speed', playerSpeed, `${playerSpeed}×`);
+}
+function loadPlayerPart(p) {
+  const { box, v, media, part } = p, many = media.length > 1, path = `${encodeURIComponent(p.code)}/${part}`;
+  playerSource?.abort();
+  playerSource = new AbortController();
+  const { signal } = playerSource, tracks = PLAYER_TRACKS.filter(([k]) => media[part - 1][k]);
+  delete v.dataset.blocked;
+  box.querySelector('.player-pick-sub').hidden = !tracks.length;
+  box.querySelector('[data-player-sub]').innerHTML = [...tracks, PLAYER_NO_SUB].map(([k, , label]) => playerOption(k, label)).join('');
+  v.innerHTML = tracks.map(([k, lang, label, folder]) =>
+    `<track kind="subtitles" srclang="${esc(lang)}" label="${esc(label)}" src="/${esc(folder)}/${esc(path)}.vtt"${k === playerSub(p) ? ' default' : ''}>`).join('');
+  v.src = `/video/${path}.mp4`;
+  v.load();
+  const hideLoading = watchPlayerLoading(v, box.querySelector('.player-loading'), signal);
+  applyPlayerSpeed(p); applyPlayerSub(p);
+  if (many) showPlayerPick(box, 'part', String(part), `第 ${part} 段`);
+  v.play().catch(err => {
+    if (signal.aborted || err?.name === 'AbortError') return;
+    hideLoading();
+    v.dataset.blocked = '1';  // the native controls still start it
+  });
+}
+function switchPlayerPart(p, n) {
+  if (!Number.isInteger(n) || n < 1 || n > p.media.length || n === p.part) return false;
+  watchPlayer?.saveProgress(); watchPlayer?.resetPart();
+  p.part = n;
+  loadPlayerPart(p);
+  return true;
+}
+function listenToPlayer(p) {
+  const { box, v } = p, chosen = (key, act) => { const el = box.querySelector(`[data-player-${key}]`); el.addEventListener('change', () => act(el.value)); };
+  box.querySelector('.player-close').addEventListener('click', () => closePlayer());
+  const more = box.querySelector('.player-toggle');
+  more.addEventListener('click', () => showPlayerMore(box, more.getAttribute('aria-expanded') !== 'true'));
+  if (p.media.length > 1) chosen('part', n => switchPlayerPart(p, Number(n)));
+  chosen('sub', key => { p.sub = key; applyPlayerSub(p); });
+  chosen('speed', speed => {
+    if (PLAYER_SPEEDS.includes(speed)) playerSpeed = speed;
+    applyPlayerSpeed(p);
+    try { localStorage.setItem('shelf-player-speed', playerSpeed); } catch (e) {}
+  });
+  v.addEventListener('ratechange', () => showPlayerPick(box, 'speed', String(v.playbackRate), `${v.playbackRate}×`));  // also when he chose it in the menu of the video itself, which has others too
+  v.addEventListener('play', () => { delete v.dataset.blocked; });
+  v.addEventListener('error', () => alertBox('播不了：檔案可能搬走了、不完整，或是瀏覽器不支援它的格式。' + (PHONE ? '可以到電腦上用別的播放器打開' : '可以打開資料夾，改用電腦上的播放器')));
+  v.addEventListener('loadedmetadata', () => {
+    applyPlayerSpeed(p); applyPlayerSub(p);
+    if (v.videoWidth > 0 && v.videoHeight > 0) box.style.setProperty('--shape', `${v.videoWidth} / ${v.videoHeight}`);
+  });
+}
+function openPlayer(code, media) {
+  if (document.querySelector('.player')) closePlayer({ popHistory: false });  // the next one takes over its entry
+  else { keepPlace(); const { place, ...under } = history.state || {}; pushOverlayState({ ...under, player: true }); }  // the button 返回 of a phone closes the film, not the site
+  const r = (D.library || []).find(x => x.code === code) || { code }, saved = WATCH[code]?.part;
+  const box = document.createElement('div');
+  box.className = 'player'; box.dataset.code = code; box.tabIndex = -1;
+  box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', code + ' 播放');
+  box.innerHTML = playerHtml(code, libTitle(r), media);
+  const v = box.querySelector('video'), part = Number.isInteger(saved) && saved >= 1 && saved <= media.length ? saved : 1;
+  const p = { box, v, code, media, part, sub: 'zh' };
+  listenToPlayer(p);
+  watchPlayer = setupPlayerWatch(box, v, code, () => p.part, media.length, n => switchPlayerPart(p, n));
+  document.body.append(box); document.body.style.overflow = 'hidden';
+  box.focus();  // not ✕: space would close it again
+  loadPlayerPart(p);
+  v.textTracks.addEventListener('change', () => showPlayerSub(p));
+}
+function closePlayer({ popHistory = true } = {}) {
+  const box = document.querySelector('.player'); if (!box) return;
+  playerSource?.abort(); playerSource = null;
+  const v = box.querySelector('video');
+  watchPlayer?.saveProgress(); watchPlayer?.dispose(); watchPlayer = null;
+  v.pause(); v.removeAttribute('src'); v.replaceChildren(); v.load();  // stops the stream, so the computer may sleep
+  box.remove();
+  syncBodyScroll();
+  // the keyboard goes on at the button he pressed: on the page of the title, which comes last, or on the card
+  const buttons = [...document.querySelectorAll('[data-play-lib]')].filter(b => b.dataset.playLib === box.dataset?.code && b.getClientRects().length);
+  buttons.at(-1)?.focus({ preventScroll: true });
+  if (popHistory && history.state?.player) unwindOverlayHistory(1);
+  loadWatch();
+}

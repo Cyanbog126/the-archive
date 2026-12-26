@@ -1,0 +1,100 @@
+// <help> 設定 → 說明: what may go wrong and what to do then, one line each until he opens it.
+// Only what the program really does stands here; whoever changes that changes the words too.
+const HELP_WIDE = typeof matchMedia === 'function' ? matchMedia('(min-width: 981px)') : { matches: true, addEventListener() {} };  // as in settings.css: there one answer always stands beside the questions
+let helpAt = '';                                            // the question that is open
+const goTo = (page, words, topic = '') => `<button class="ctl link" type="button" data-go="${page}"${topic ? ` data-topic="${topic}"` : ''}>${words}</button>`;
+
+// How to reach this computer from anywhere, through Tailscale
+const awayPcHtml = () => !phones ? '' : phones.away ? '<p class="note">偵測到可能的 Tailscale 位址。請打開 Tailscale，核對登入狀態和這台電腦的 IP，確認相符後再掃碼。</p>'
+  : '<p><a class="primary" href="https://tailscale.com/download" target="_blank" rel="noreferrer">下載 Tailscale</a></p><p class="note">裝好並登入後，請核對顯示的 IP。</p>';
+function awayCodeHtml() {
+  if (!phones) return '';
+  if (!phones.away) return '<p class="note">做完第 1 步，這裡就能顯示 QR code。</p>';
+  const link = phones.waiting && phones.links.find(l => l.away);
+  return (phones.error ? `<p class="job-error">${esc(phones.error)}</p>` : '') + (link ? phoneQr(link, phones.number, '請先核對這個位址與電腦 Tailscale 顯示的 IP 一致，再掃碼。')
+    : `<p><button class="primary" type="button" data-phone-act="connect">${phones.phones.length ? '再連一支手機' : '顯示 QR code'}</button></p>`);
+}
+const awayHtml = () => `<p>在家裡，手機跟這台電腦連同一個 Wi-Fi 就能看。出門以後要靠 <b>Tailscale</b>：它讓手機透過私人網路連回電腦。請先確認兩台裝置都已登入且可互通。</p>
+  <ol class="steps">
+    <li><h4>這台電腦裝 Tailscale</h4><p>安裝後點螢幕右下角的 Tailscale 圖示，登入。用 Google、Apple 或 Microsoft 帳號都可以。</p><div data-away-pc>${awayPcHtml()}</div></li>
+    <li><h4>手機也裝，登入<em>同一個帳號</em></h4><p>到 App Store 或 Play 商店找 Tailscale。打開後，手機會問能不能加入 VPN 設定，選允許，再把 Tailscale 打開。</p></li>
+    <li><h4>用手機掃 QR code</h4><p>在家掃過的手機也要再掃一次。以後在家、在外面都用這個網址就好，手機的 Tailscale 要開著。</p><div data-away-code>${awayCodeHtml()}</div></li>
+  </ol>
+  <p><b>連不上的話</b></p><ul>
+    <li>電腦要醒著，這個程式也要開著。出門前到 Windows「設定 → 系統 → 電源」，把睡眠改成「永不」。</li>
+    <li>打開手機的 Tailscale，看開關是不是開著、看不看得到這台電腦。看不到時，請先確認兩邊的帳號和連線。</li>
+    <li>用了好幾個月突然連不上：Tailscale 預設每 180 天要重新登入。在電腦和手機上各打開一次，要你登入就登入。</li></ul>
+  <p class="note">不要改用分享器的「連接埠轉送」，那樣整個網際網路都碰得到這台電腦，而且連線沒有加密。</p>`;
+
+const HELP = [
+  ['手機', [
+    ['away', '在外面也想看', awayHtml],
+    ['scan', '掃了 QR code，打不開', () => `<ul><li><b>手機一直轉圈，多半是沒有跟電腦連同一個 Wi-Fi。</b>不能是行動網路，也不能是給客人用的訪客網路。家裡有兩台分享器的話，要連電腦用的那一台。</li>
+      <li>確定是同一個 Wi-Fi，就按 QR code 下面的「連不上？」。裡面有別的位址的話，換一個再掃。</li>
+      <li>Windows 問要不要允許 Python 時，要按「允許」。如果按了「取消」：打開「Windows 安全性 → 防火牆與網路保護 → 允許應用程式通過防火牆」，只允許 Python 在信任的私人網路連線。</li></ul>`],
+    ['later', '本來可以，後來打不開', () => `<ul><li>電腦要醒著，這個程式也要開著。</li><li>電腦在 Wi-Fi 裡的位址有時候會換，回${goTo('settings', '設定')}再掃一次就好。</li></ul>`],
+    ['again', '手機又要我輸入數字', () => `<p>手機是靠瀏覽器記得的。換了瀏覽器、用無痕視窗、清過瀏覽紀錄，都要重連一次：在${goTo('settings', '設定')}按「再連一支手機」，掃新的 QR code，或輸入新的 6 位數字。</p>`],
+    ['unsafe', '手機的網址列寫「不安全」', () => '<p>這是因為連線沒有加密。請只用信任的家用 Wi-Fi 或已確認的 Tailscale 連線。不要在咖啡店這種公共 Wi-Fi 直接連。</p>'],
+  ]],
+  ['播放', [
+    ['play', '按了播放，沒有畫面，或寫「播不了」', () => '<ul><li>檔案可能沒下載完，或是搬走了。</li><li>有些 MP4 用的是比較新的格式（H.265），瀏覽器不一定能播。按「打開資料夾」，用電腦上的播放器開。</li></ul>'],
+    ['kind', '沒有「播放」，只有「用播放器開」', () => '<p>瀏覽器和手機只能播 <b>MP4</b>（<code>.mp4</code>、<code>.m4v</code>）。MKV、AVI、WMV 這些會叫出電腦自己的播放器，手機上就看不了。</p>'],
+    ['start', '沒有從上次的地方接著播', () => '<p>看超過 30 秒，而且離片尾還有 1 分鐘以上，才會接著播。分成好幾段的片，看完一段要自己選下一段。</p>'],
+    ['subs', '沒有字幕', () => `<p>字幕要跟影片放在同一個資料夾，檔名開頭也要一樣，像 <code>ABC-123.mp4</code> 配 <code>ABC-123.srt</code>。<code>.srt</code>、<code>.ass</code>、<code>.vtt</code> 都可以。放好後到${goTo('settings', '設定')}按「重新掃描」。</p>
+      <p>這個程式不會自己做字幕。想做的話，看${goTo('grow', '擴充')}的「自己做字幕」。</p>`],
+  ]],
+  ['片庫', [
+    ['new', '新的片沒有出現', () => `<ul><li>到${goTo('settings', '設定')}按「重新掃描」，或重開程式。</li><li>檔名看不出番號的，在${goTo('missing', '未查到')}。填上番號就會出現，檔案不會改名。</li><li>小於 20 MB 的檔案不算影片。看不出番號、又小於 100 MB 的，也不會列出來。</li></ul>`],
+    ['bare', '沒有封面、片名或女優', () => `<ul><li>先到${goTo('settings', '設定')}下載 r18.dev 的整包資料，大多要靠它。</li><li>剛出的新片，要等新的一份：每週二出，在${goTo('settings', '設定')}按「看有沒有新的」。</li><li>素人片、FC2 和剛出的新片，在「資料來源」多勾幾個來源。</li><li>封面大多是從網路上抓來顯示的，要連著網路才看得到。</li></ul>`],
+    ['copies', '同一部片有好幾個檔案', () => `<p>${copiesFilms().length ? goTo('copies', '多個版本') : '「片庫 → 多個版本」'}會把它們排在一起，比畫面、片長、大小和字幕，可先試播再核對內容。按「改播這個」就換成播那一個。</p><p>程式不會刪檔案。不要的，按「打開資料夾」自己刪，刪完重新掃描。</p>`],
+    ['wrong', '番號認錯了', () => `<p>查不到資料的片，在${goTo('missing', '未查到')}改成對的番號。檔名太亂的話，也可以用${goTo('rename', '改名')}整理。</p>`],
+    ['same', '番號對，資料卻是另一部片', () => `<p>有些番號不只一部片用過。打開那部片，「有 2 部片都叫…」會列出全部，按「改用這部」就換過去，以後掃描也會記得。</p><p>NFO 或片長看得出來的，程式會自己認。分不出來的列在${goTo('missing', '未查到')}。</p>`],
+  ]],
+  ['改名和下載', [
+    ['safe', '改名會不會弄壞檔案', () => '<p>只會改檔名，不搬、不刪，也不會蓋掉別的檔案。改錯了按「復原」，最近 20 次都記得。改名後影片換成別的檔案，那一部就不會動。</p><p>還在下載或做種的先別改，下載軟體會找不到檔案。Jellyfin、Kodi 會把改過名的當成新檔案。</p>'],
+    ['tool', '接上 OpenList，但找不到下載工具', () => '<p>到 OpenList 的「设置 → 其他」，幫要用的網盤選一個「临时目录」，再回來重新連接。</p>'],
+    ['lost', '丟了連結，後來沒下文', () => '<p>下載完之前不要關掉 OpenList。若中途關閉，請先確認工作狀態，避免重送。</p>'],
+  ]],
+  ['程式', [
+    ['first', '再看一次第一次使用的步驟', () => `<p>選資料夾、下載資料、連手機，都在${goTo('start', '開始用')}那一頁。選過的資料夾和下載過的資料都還在，不用重來。</p>`],
+    ['shut', '網頁打不開', () => '<p>黑色視窗要開著，網頁才能用。關掉了就再點兩下 <code>start.bat</code>。</p>'],
+    ['blue', '點 start.bat，Windows 跳出警告', () => `<p>這個程式沒有買簽章，Windows 才會這樣問。確定檔案是從你信任的人或網頁拿到的，再照下面按。不知道哪裡來的，就不要開。</p>
+      <ul><li>白色小視窗<b>「無法確認發行者」</b>：把「開啟這個檔案前一定要先詢問」取消勾選，再按「執行」。以後就不會再問。</li><li>藍色畫面<b>「Windows 已保護您的電腦」</b>：按「其他資訊」，再按「仍要執行」。</li></ul>`],
+    ['update', '換新版', () => `<ol><li>關掉黑色視窗。</li><li>把新的 zip 解壓縮到另一個資料夾，不要蓋掉舊的。</li><li>把舊的 <code>my-shelf</code> 裡的 <code>data</code> 整個複製到新的 <code>my-shelf</code> 裡。設定、評分、看到哪裡都在裡面。</li><li>打開新的 <code>start.bat</code>。看起來沒問題，再刪掉舊的資料夾。</li></ol><p>${ABOUT.program ? `現在這個是 ${esc(ABOUT.program)}。` : ''}版本寫在「設定」最下面。</p>`],
+    ['move', '備份、換電腦、解除安裝', () => '<p>設定、評分、看到哪裡，全部在程式資料夾的 <code>data</code> 裡，換電腦請保留它，OpenList 可能需要重新連接。不想用了，把整個資料夾刪掉，影片不會受影響。</p><p><code>data</code> 裡有 OpenList 的令牌，不要傳給別人。另請在電腦和手機清除片庫網址的網站資料。</p>'],
+  ]],
+];
+const helpShown = () => helpAt || (HELP_WIDE.matches ? HELP[0][1][0][0] : '');
+R.help = () => {
+  askPhones();
+  const now = helpShown(), rows = HELP.reduce((sum, [, topics]) => sum + 1 + topics.length, 0);
+  return `<div class="settings help" style="grid-template-rows: repeat(${rows}, auto) 1fr">${HELP.map(([title, topics]) => `<h3>${title}</h3>${topics.map(([id, name, html]) =>
+    `<button class="help-q" type="button" data-topic-of="${id}" aria-expanded="${id === now}" aria-controls="help-${id}">${name}</button><div class="help-text" id="help-${id}"${id === now ? '' : ' hidden'}><h2>${name}</h2>${html()}</div>`).join('')}`).join('')}</div>`;
+};
+function showHelp(id) {
+  helpAt = id;
+  const now = helpShown();
+  document.querySelectorAll('[data-topic-of]').forEach(q => {
+    q.setAttribute('aria-expanded', String(q.dataset.topicOf === now));
+    q.nextElementSibling.hidden = q.dataset.topicOf !== now;
+  });
+  if (now === 'away') askPhones();
+}
+function helpInSight(always) {  // the beginning of the answer; narrow: its question
+  const at = now => document.querySelector(HELP_WIDE.matches ? `#help-${now}` : `[data-topic-of="${now}"]`), el = at(helpShown());
+  if (!el) return;
+  const top = el.getBoundingClientRect().top - pinnedEdge() - 12;
+  if (always || top < 0) window.scrollTo(0, HELP_WIDE.matches ? 0 : top + window.scrollY);
+}
+function helpPress(id) {
+  showHelp(!HELP_WIDE.matches && helpAt === id ? '' : id);
+  helpInSight(false);
+}
+function openHelp(topic) {
+  helpAt = topic;
+  openTab('help');
+  helpInSight(true);
+}
+HELP_WIDE.addEventListener('change', () => { if (state.tab === 'help') showHelp(helpAt); });
+if (PHONE) delete R.help;
+// </help>

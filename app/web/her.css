@@ -1,0 +1,51 @@
+/* 女優頁 (her.js): the sheet of a title with her own shelf in it. One board he walks along, the newest title in front and the years on its edge. */
+.her-name { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.her-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 20px; align-items: center; }
+.her-hero .face { width: 88px; height: 88px; font-size: 32px; }
+.her-hero p { margin: 0; color: var(--muted); line-height: 1.6; overflow-wrap: anywhere; }
+.her-hero .her-sum { color: var(--ink); font-size: var(--t3); font-weight: 500; font-variant-numeric: tabular-nums; }
+.her-sum span { color: var(--muted); font-weight: 400; }
+.her-link { min-height: 36px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.her-link:hover { color: var(--accent); }
+.her-sheet .detail-sec-head { min-height: 36px; }
+/* the shelf runs to both edges of the sheet; the space above is for a spine that is raised */
+.her-shelf { --spine-h: 250px; display: flex; align-items: flex-start; margin: 0 -20px; padding: 8px 20px 4px; overflow-x: auto; overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.her-year { flex: none; }
+.her-row { display: flex; gap: 2px; min-width: 46px; padding-right: 12px; border-bottom: 4px solid var(--line); }
+.her-year:last-child .her-row { padding-right: 0; }
+.her-year small { display: block; padding-top: 6px; color: var(--muted); font: 700 16px/1.2 var(--code); letter-spacing: .03em; white-space: nowrap; }
+.her-shelf .shelf-draw { flex: none; width: 42px; margin-right: 12px; }
+.her-board .spine-peek { position: fixed; }  /* beside the spine and over the edge of the shelf, which cuts off what stands in it */
+.her-covers .detail-sim-cover { position: relative; }
+/* What he has not: two columns of lines, one on the phone. The small picture is enough here */
+.her-lacks { display: grid; gap: 28px; }
+.her-lacks:empty { display: none; }
+.her-lines { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
+.her-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.her-open { display: grid; grid-template-columns: 56px minmax(0, 1fr); column-gap: 14px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.her-pic { grid-row: 1 / span 2; width: 56px; aspect-ratio: 379 / 538; border-radius: 3px; overflow: hidden; background: var(--control); }
+.her-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.her-code { align-self: end; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; }
+.her-code b { font: 700 var(--t4)/1.15 var(--code); letter-spacing: .02em; }
+.her-code small { color: var(--muted); font-size: var(--t1); font-variant-numeric: tabular-nums; }
+.her-title { align-self: start; min-width: 0; line-height: 1.45; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.her-open:hover .her-code b { color: var(--accent); }
+.her-line .her-link { min-width: 44px; min-height: 44px; text-align: right; }
+.her-more { margin-top: 8px; min-height: 44px; }
+.her-note { margin: 0; color: var(--muted); }
+.her-wait { animation: her-wait 0s .6s both; }  /* most answers are there before anybody could read it */
+@keyframes her-wait { from { visibility: hidden; } to { visibility: visible; } }
+@media (max-width: 760px) {
+  .her-link { min-height: 44px; }
+  .her-hero { gap: 6px 16px; }
+  .her-hero .face { width: 72px; height: 72px; font-size: 26px; }
+  .her-shelf { --spine-h: 264px; margin: 0 -16px; padding: 8px 16px 4px; }
+  .her-lines { grid-template-columns: minmax(0, 1fr); }
+  .her-covers .detail-sim-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 10px; }
+}
+/* Pressed on her shelf, a spine comes out of her page: that page stays as a picture of itself until it is out, and the title fades in below */
+.detail-still { z-index: 41; background: none; animation: jacket-gone .2s var(--jacket-wait, 0s) both; }
+.jacket-over .detail-sheet { animation: jacket-page .2s var(--jacket-wait, 0s) both; }
+.jacket-over .detail-cover-btn { visibility: hidden; }
+@keyframes jacket-gone { to { opacity: 0; } }

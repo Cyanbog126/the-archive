@@ -1,0 +1,517 @@
+"""Puts everything together: looks through the folders, asks the sources, builds the page. One job at a time, in a thread of its own."""
+import gzip
+import hashlib
+import json
+import os
+import sys
+import threading
+import traceback
+from collections import defaultdict
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, replace
+from datetime import datetime
+from pathlib import Path
+
+from . import config, namesakes, nfo, page, pictures, subtitles, titles, works
+from .cache import Answers, FileFacts
+from .files import load_json, load_own, save_json
+from .measure import measure
+from .names import typed
+from .scan import NOT_MINE, Copy, File, Film, Stray, rank, scan, shelf_order
+from .sources import ALL, BY_ID, r18, web, weekly
+
+IDS = tuple(s.id for s in ALL)
+SAVE_EVERY = 20       # answers of a web site
+SILENT_LIMIT = 3      # so many questions without an answer, and the site is left alone until the next scan
+MOST_UNREADABLE = 200
+
+
+@dataclass(frozen=True)
+class Page:
+    version: str
+    body: bytes
+    zipped: bytes
+
+
+@dataclass(frozen=True)
+class Result:
+    """What the last look through the folders brought."""
+    films: tuple[Film, ...] = ()
+    strays: tuple[Stray, ...] = ()
+    skipped: tuple[str, ...] = ()
+    unreadable: tuple[str, ...] = ()
+    when: str = ""
+
+
+def _result(kept: dict) -> Result:
+    files = lambda rows: tuple(File(**f) for f in rows)  # noqa: E731
+    try:
+        copies = lambda rows: tuple(Copy(**{**c, "files": files(c["files"]), "subs": tuple(c["subs"]), "ja_subs": tuple(c["ja_subs"])}) for c in rows)  # noqa: E731
+        return Result(tuple(Film(**{**f, "copies": copies(f["copies"]), "pictures": tuple(f["pictures"])}) for f in kept.get("films", ())),
+                      tuple(Stray(File(**s["file"]), s["guess"]) for s in kept.get("strays", ())), tuple(kept.get("skipped", ())), tuple(kept.get("unreadable", ())), kept.get("when", ""))
+    except (KeyError, TypeError) as error:  # written by another version: the next scan brings it all again
+        print(f"[library] the last list cannot be read: {error!r}", file=sys.stderr, flush=True)
+        return Result()
+
+
+class Library:
+    def __init__(self, data: Path) -> None:
+        self.data = data
+        self.settings = config.load(data / "settings.json", IDS, tuple(s.id for s in ALL if s.on))
+        self.codes: dict[str, str] = load_own(data / "codes.json")  # "full path|bytes" -> what the user said it is
+        self.chosen: dict[str, dict] = load_own(data / "copies.json")  # code -> {"path", "bytes"} of the first file of the copy that plays, when the user chose one
+        self.meant: dict[str, str] = load_own(data / "namesakes.json")  # code -> FANZA's number of the film the user meant, where several have that code
+        self.facts = FileFacts(data / "cache" / "files.json")
+        self.answers = {s.id: Answers(data / "cache" / f"{s.id}.json") for s in ALL if s.online}
+        self.result = _result(load_json(data / "library.json", {}, dict))
+        self.films: dict[str, Film] = {}
+        self.pictures: dict[str, dict[str, str]] = {}
+        self._shown: dict = {}
+        self._for_phone: tuple[dict, Page] | None = None
+        self.lock = threading.RLock()  # for what follows
+        self.job = {"state": "idle", "files": 0, "done": 0, "total": 0, "error": ""}
+        self.again = self.scan_wanted = False
+        self.fetching = {"state": "", "done": 0, "total": 0, "said": ""}  # the weekly file of r18.dev; people can go on meanwhile
+        self.arriving: Callable[[], tuple[str, ...]] = tuple  # files that are only partly there; downloads.py knows of them
+        self.result = self._scoped(self.result, self.settings.folders)
+        self._build({})
+
+    def includes(self, path: str) -> bool:
+        return _inside(path, self.settings.folders)
+
+    @staticmethod
+    def _scoped(result: Result, roots: tuple[str, ...]) -> Result:
+        """Even an offline or cached copy must still belong to a selected root."""
+        def allowed(path: str) -> bool:
+            return _inside(path, roots)
+
+        films = []
+        for film in result.films:
+            copies = tuple(c for c in film.copies if all(allowed(f.path) for f in c.files)
+                           and all(allowed(p) for p in (*c.subs, *c.ja_subs) if p))
+            if copies:
+                films.append(replace(film, copies=copies, nfo=film.nfo if film.nfo and allowed(film.nfo) else "",
+                                     pictures=tuple(p for p in film.pictures if allowed(p))))
+        return Result(tuple(films), tuple(s for s in result.strays if allowed(s.file.path)),
+                      tuple(p for p in result.skipped if allowed(p)), tuple(p for p in result.unreadable if allowed(p)), result.when)
+
+    # --- what the page asks for ---
+    def status(self) -> dict:
+        return {**self.job, "version": self.page.version, "films": len(self.films), "weekly": {**self.fetching, "day": r18.day()}}
+
+    def choices(self) -> dict:
+        """The part of the settings the page shows."""
+        rows = [BY_ID[i] for i in self.settings.sources]
+        return {"folders": list(self.settings.folders),
+                "sources": [{"id": s.id, "name": s.name, "about": s.about, "online": s.online, "on": s.id in self.settings.on} for s in rows], "weekly": r18.day(),
+                "data": str(self.data.resolve()), "program": config.VERSION}
+
+    def change(self, wish: dict) -> dict:
+        with self.lock:
+            before = self.settings
+            settings = config.with_order(config.changed(before, wish, IDS))
+            folders = settings.folders != before.folders
+            nfo_changed = ("nfo" in settings.on) != ("nfo" in before.on)
+            if self.job["state"] == "rename" and (folders or nfo_changed):
+                raise ValueError("正在改名，請稍後再變更片庫")
+            config.save(self.data / "settings.json", settings)
+            self.settings = before if settings == before else settings
+            left = self._scoped(self.result, settings.folders)
+            if left != self.result:  # what lay in a folder he took away goes at once; the rest keeps its titles and covers while the scan runs
+                self.result = left
+                self.pictures.clear()
+                details, codes = load_json(self.data / "cache" / "details.json", {}, dict), {f.code for f in left.films}
+                save_json(self.data / "cache" / "details.json", {c: d for c, d in details.items() if c in codes}, small=True)
+                self._build({})
+                save_json(self.data / "library.json", asdict(self.result), small=True)
+            if settings != before:
+                self.start(folders=folders or nfo_changed)
+        return self.choices()
+
+    def name_files(self, code: str, *, path: str = "", film: str = "") -> str:
+        """The user says which film a file (or every file of a film) is; "" takes that back. -> the code as it was understood."""
+        if code not in ("", NOT_MINE):
+            if not (clean := typed(code)):
+                raise ValueError(f"「{code}」看起來不是番號")
+            code = clean
+        if film in self.films:
+            files = [*self.films[film].files, *self.films[film].others]
+        else:
+            files = [s.file for s in self.result.strays if s.file.path == path]
+        keys = [_file_key(f.path, f.bytes) for f in files]
+        if not keys and path in self.result.skipped:
+            keys = [k for k, v in self.codes.items() if v == NOT_MINE and k.rpartition("|")[0] == path]
+        if not keys:
+            raise ValueError("找不到這個檔案，請重新掃描")
+        like = {_like(k) for k in keys}  # what was said about the same files where they lay before: no longer true either
+        kept = {k: v for k, v in self.codes.items() if k not in keys and not (_like(k) in like and not _there(k.rpartition("|")[0]))}
+        codes = {**kept, **{k: code for k in keys if code}}
+        save_json(self.data / "codes.json", codes)
+        self.codes = codes
+        return code
+
+    def choose(self, code: str, which: str) -> dict:
+        """From now on this copy of the film plays. which: the path of its first file. -> its new line for the page. ValueError when it is not there."""
+        film = self.films.get(code)
+        copy = next((c for c in film.copies if c.files[0].path == which), None) if film else None
+        if not copy:
+            raise ValueError("找不到這個版本，請重新掃描")
+        with self.lock:
+            if self.films.get(code) is not film or not any(f.code == code for f in self.result.films):
+                raise ValueError("片庫已變更，請重新選擇")
+            chosen = {**self.chosen, code: {"path": which, "bytes": copy.files[0].bytes}}
+            save_json(self.data / "copies.json", chosen)
+            self.chosen = chosen
+            busy = self.job["state"] != "idle"
+            self.again = self.again or busy  # what is being built now may still have the other one
+            self.films[code] = self._as_chosen(film)
+            if not busy:
+                self._refresh(film)
+            same = next((r.get("same") for r in self._shown["library"] if r["code"] == code), None)
+            return page.row(self.films[code], next(i for i, f in enumerate(self.result.films) if f.code == code), same)
+
+    def mean(self, code: str, number: str) -> bool:
+        """Of the films with this code it is the one with this number of FANZA; "" leaves it to the program again. -> whether the page has to wait for the job that
+        runs. ValueError when there is no such film."""
+        film = self.films.get(code)
+        if not film or number and not any(e["number"] == number for e in r18.editions(code)):
+            raise ValueError("找不到這部片，請重新掃描")
+        with self.lock:
+            if self.films.get(code) is not film:
+                raise ValueError("片庫已變更，請重新選擇")
+            meant = {**{k: v for k, v in self.meant.items() if k != code}, **({code: number} if number else {})}
+            save_json(self.data / "namesakes.json", meant)
+            self.meant = meant
+            busy = self.job["state"] != "idle"
+            self.again = self.again or busy  # what is being built now may still have the other one
+            if not busy:
+                self._refresh(film)
+        return busy
+
+    def _refresh(self, film: Film) -> None:
+        details = load_json(self.data / "cache" / "details.json", {}, dict)
+        save_json(self.data / "cache" / "details.json", {**details, film.code: self._merged(self._offline(film))}, small=True)
+        self._build({})
+
+    def _as_chosen(self, film: Film) -> Film:
+        """With the copy in front that the user chose, also when its folder has moved. When it is gone, the others take their turn again."""
+        wish = self.chosen.get(film.code) or {"path": "", "bytes": 0}
+
+        def wanted(copy: Copy) -> int:
+            first = copy.files[0]
+            return 2 if first.path == wish["path"] else int(first.bytes == wish["bytes"] and Path(first.path).name == Path(wish["path"]).name)
+        return replace(film, copies=tuple(sorted(film.copies, key=lambda c: (wanted(c), rank(c)), reverse=True)))
+
+    def fetch_weekly(self) -> None:
+        """Fetches the newest file of r18.dev in the background, unless that is going on, and looks at everything again afterwards."""
+        with self.lock:
+            if self.fetching["state"]:
+                return
+            self.fetching = {"state": "ask", "done": 0, "total": 0, "said": ""}
+        threading.Thread(target=self._fetch_weekly, name="weekly", daemon=True).start()
+
+    def _fetch_weekly(self) -> None:
+        def told(state: str, done: int, total: int) -> None:
+            self.fetching = {"state": state, "done": done, "total": total, "said": ""}
+        said = "下載沒有完成，請再試一次"
+        try:
+            new = weekly.update(told)
+            said = "" if new else "已經是最新的一份"
+            if new:
+                self.start()
+        except weekly.NotGood as problem:
+            said = str(problem)
+        except Exception:  # noqa: BLE001  the thread must not die without a word
+            traceback.print_exc()
+        finally:
+            self.fetching = {"state": "", "done": 0, "total": 0, "said": said}
+
+    # --- the job ---
+    def alone(self, state: str, act: Callable[[], None]) -> None:
+        """Does something to the files, in the background and while nothing else looks at them; then the folders are looked through. ValueError when it is not idle."""
+        with self.lock:
+            if self.job["state"] != "idle":
+                raise ValueError("正在掃描，等它好了再按一次")
+            self.scan_wanted = True
+            self.job = {**self.job, "state": state, "files": 0, "done": 0, "total": 0, "error": ""}
+        threading.Thread(target=self._run, args=(act,), name=state, daemon=True).start()
+
+    def renamed(self, code: str, names: dict[str, str]) -> None:
+        """Files of a film have another name now, old path -> new path. It goes on playing, nothing is read again, and what the user said about a file
+        holds for the new name as well; the old one keeps it too, as he may take it back."""
+        film = self.films.get(code)
+        for old, new in names.items():
+            self.facts.renamed(old, new)
+        if not film:
+            return
+        files = {f.path: f for f in (*film.files, *film.others)}
+        said = {_file_key(new, files[old].bytes): self.codes[key] for old, new in names.items()
+                if old in files and (key := _file_key(old, files[old].bytes)) in self.codes}
+        if said:
+            self.codes = {**self.codes, **said}
+            save_json(self.data / "codes.json", self.codes)
+        paths = lambda rows: tuple(names.get(p, p) for p in rows)  # noqa: E731
+        copies = (replace(c, files=tuple(replace(f, path=names.get(f.path, f.path)) for f in c.files), subs=paths(c.subs), ja_subs=paths(c.ja_subs)) for c in film.copies)
+        self.films[code] = replace(film, copies=tuple(copies), nfo=names.get(film.nfo, film.nfo), pictures=paths(film.pictures))
+        if (wish := self.chosen.get(code)) and wish["path"] in names:
+            self.chosen = {**self.chosen, code: {**wish, "path": names[wish["path"]]}}
+            save_json(self.data / "copies.json", self.chosen)
+        self.pictures.pop(code, None)
+        self.result = replace(self.result, films=tuple(self.films.values()))
+
+    def start(self, folders: bool = True) -> None:
+        """Looks through the folders and asks the sources again (folders=False: only the sources). While that goes on already, once more afterwards."""
+        with self.lock:
+            self.scan_wanted = self.scan_wanted or folders
+            if self.job["state"] != "idle":
+                self.again = True
+                return
+            self.job = {**self.job, "state": "scan" if folders else "look", "files": 0, "done": 0, "total": 0, "error": ""}
+        threading.Thread(target=self._run, name="scan", daemon=True).start()
+
+    def _run(self, first: Callable[[], None] | None = None) -> None:
+        doing, error = "改名" if first else "掃描", ""
+        try:
+            if first:
+                first()
+                doing = "掃描"
+            while True:
+                with self.lock:
+                    folders, self.scan_wanted, self.again = self.scan_wanted, False, False
+                if folders:
+                    self._scan()
+                self._look()
+                with self.lock:
+                    if not self.again:
+                        self.job = {**self.job, "state": "idle"}
+                        return
+        except Exception as problem:  # noqa: BLE001  the thread must not die without a word
+            traceback.print_exc()
+            error = f"{doing}中斷了：{problem}"
+        self.job = {**self.job, "state": "idle", "error": error}
+
+    def _scan(self) -> None:
+        self.job = {**self.job, "state": "scan"}
+        settings, files = self.settings, []
+
+        def said(path: str, size: int) -> str:
+            files.append((path, size))
+            return self.codes.get(_file_key(path, size), "")
+        report = scan(list(settings.folders), known=self.known(), said_path=said,
+                      language=lambda path: self.facts.get("language", path, lambda p: subtitles.language(Path(p))) or "",
+                      read_nfo=self._read_nfo if "nfo" in settings.on else lambda _: None,
+                      measure=lambda path: self.facts.get("video", path, lambda p: measure(Path(p))), seen=lambda n: self.job.update(files=n), arriving=self.arriving())
+        with self.lock:
+            if settings is not self.settings:
+                self.scan_wanted = self.again = True
+                return
+            if self._moved(files):
+                self.scan_wanted = self.again = True
+            offline = tuple(root for root in settings.folders if root in report.unreadable)
+            if offline:
+                present = {f.code for f in report.films}
+                report.films.extend(f for f in self._scoped(self.result, offline).films if f.code not in present)
+                report.films.sort(key=shelf_order)
+            self.result = Result(tuple(report.films), tuple(report.strays), tuple(report.skipped), tuple(report.unreadable[:MOST_UNREADABLE]), f"{datetime.now():%Y-%m-%d %H:%M}")
+            save_json(self.data / "library.json", asdict(self.result), small=True)
+
+    def _moved(self, files: list[tuple[str, int]]) -> bool:
+        """Files the user had said something about lie elsewhere now: their folder moved, or the disk has another letter. What he said goes along when it can
+        only be this one: the same name, the same size to the byte, the old place empty, and no second file like it. -> whether anything did."""
+        lost: dict[str, set[str]] = defaultdict(set)
+        for key, code in self.codes.items():
+            path = key.rpartition("|")[0]
+            lost[_like(key)].add(code if not _there(path) else "")  # "": it still lies where it was
+        new: dict[str, list[str]] = defaultdict(list)
+        for path, size in files:
+            if (like := _file_key(Path(path).name, size)) in lost:
+                new[like].append(_file_key(path, size))
+        said = {keys[0]: next(iter(lost[like])) for like, keys in new.items() if len(keys) == 1 and len(lost[like]) == 1 and "" not in lost[like] and keys[0] not in self.codes}
+        if said:
+            codes = {**self.codes, **said}  # the old place keeps it as well: the disk may come back under its old letter
+            save_json(self.data / "codes.json", codes)
+            self.codes = codes
+        return bool(said)
+
+    def known(self) -> Callable[[str], bool] | None:
+        """Tells whether there is a film under a code; None when nothing on this computer could tell."""
+        return self._known if "r18" in self.settings.on and r18.day() else None
+
+    def _known(self, code: str) -> bool:
+        return r18.knows(code) or any(a.get(code) for a in self.answers.values())
+
+    def _read_nfo(self, path: str) -> dict | None:
+        return self.facts.get("nfo", path, lambda p: nfo.read(Path(p)))
+
+    def _look(self) -> None:
+        """First what is on this computer, then the page, then the web sites for what is still missing, then the page again."""
+        settings, films, found = self.settings, self.result.films, {}
+        self.job = {**self.job, "state": "look", "total": len(films), "done": 0}
+        away = tuple(root for root in settings.folders if not os.path.isdir(root))
+        self.facts.away = lambda path: _inside(path, away)
+        for film in films:
+            found[film.code] = self._offline(film)
+            self.job["done"] += 1
+        self.facts.save()
+        self.job = {**self.job, "state": "build"}
+        with self.lock:
+            if settings is not self.settings:
+                return
+            self._build(found)
+        if self._ask_sites(found):
+            self.job = {**self.job, "state": "build"}
+            with self.lock:
+                if settings is self.settings:
+                    self._build(found)
+
+    def _offline(self, film: Film) -> dict[str, dict]:
+        """source -> its details; what a web site said earlier counts as well."""
+        out, same = {}, []
+        if "nfo" in self.settings.on:
+            beside = pictures.choose([(p, tuple(size) if (size := self.facts.get("picture", p, lambda p: pictures.size(Path(p)))) else None) for p in film.pictures])
+            out["nfo"] = {**((self._read_nfo(film.nfo) if film.nfo else None) or {}), **{kind: _picture_url(film.code, kind, path) for kind, path in beside.items()}}
+            self.pictures[film.code] = beside
+        if "r18" in self.settings.on:
+            out["r18"] = r18.look_up(film.code) or {}
+            same = namesakes.apart(r18.editions(film.code)) if out["r18"] else []
+        for source, answers in self.answers.items():
+            if source in self.settings.on:
+                out[source] = answers.get(film.code) or {}
+        return self._of_one(film, same, out) if len(same) > 1 else self._with_number(out)
+
+    def _of_one(self, film: Film, films: list[list[dict]], found: dict[str, dict]) -> dict[str, dict]:
+        """Several films have this code: only what is about the right one, with the list of them ("same") for the page."""
+        lengths = [(self.facts.get("video", f.path, lambda p: measure(Path(p))) or {}).get("seconds", 0) for f in self._as_chosen(film).files]
+        seconds = sum(lengths) if all(lengths) else 0
+        beside = found.get("nfo", {})
+        on, by = namesakes.pick(films, self.meant.get(film.code, ""), beside, seconds)
+        right = {**found, "r18": r18.by_number(films[on][0]["number"]) or {}}
+        if by == "user":  # what another source says of the wrong film would stand between
+            same = on == namesakes.pick(films, "", beside, seconds)[0]  # he has only said yes: what fits none of them may stay
+            fits = [source for source, d in found.items() if namesakes.tells_of(d, films[on]) or same and not any(namesakes.tells_of(d, f) for f in films)]
+            right = {source: d if source == "r18" or source in fits else {} for source, d in right.items()}
+            if not right["r18"].get("cover") and not right["r18"].get("thumb") and "nfo" in right:
+                right["nfo"] = {**{kind: beside[kind] for kind in ("cover", "thumb") if kind in beside}, **right["nfo"]}
+        return {**right, "same": {"on": on, "by": by, "seconds": seconds, "films": [namesakes.line(f) for f in films]}}
+
+    @staticmethod
+    def _with_number(found: dict[str, dict]) -> dict[str, dict]:
+        """A site may give the number of a film that the weekly file does not find by its code."""
+        number = next((d["number"] for d in found.values() if d.get("number")), "")
+        return {**found, "r18": r18.by_number(number) or {}} if number and found.get("r18") == {} else found
+
+    def _ask_sites(self, found: dict[str, dict[str, dict]]) -> bool:
+        """Asks for films that still lack something. -> whether there is anything new."""
+        todo = [(source, code) for source in self.settings.on if BY_ID[source].online for code in found
+                if BY_ID[source].asked(code) and self.answers[source].due(code)]
+        silent: dict[str, int] = {}
+        news = False
+        self.job = {**self.job, "state": "look", "total": len(todo), "done": 0}
+        for source, code in todo:
+            self.job["done"] += 1
+            if self.again or silent.get(source, 0) >= SILENT_LIMIT or found[code].get("same", {}).get("by") == "user" or _complete(self._merged(found[code])):
+                continue
+            try:
+                details = BY_ID[source].look_up(code)
+                silent[source] = 0
+            except web.Silent as error:
+                silent[source] = silent.get(source, 0) + 1
+                print(f"[library] {error}", file=sys.stderr, flush=True)
+                continue
+            self.answers[source].put(code, details)
+            self.answers[source].save(SAVE_EVERY)
+            if details:
+                found[code], news = self._with_number({**found[code], source: details}), True
+        for answers in self.answers.values():
+            answers.save()
+        return news
+
+    def _merged(self, answers: dict[str, dict]) -> dict:
+        merged = titles.merge([(source, answers.get(source) or {}) for source in self.settings.on])
+        return {**merged, "same": answers["same"]} if answers.get("same") else merged
+
+    def _build(self, found: dict[str, dict[str, dict]]) -> None:
+        """found: code -> source -> details. Without any (the program has just begun) the details of the last time count."""
+        details = {code: self._merged(answers) for code, answers in found.items()} or load_json(self.data / "cache" / "details.json", {}, dict)
+        if found:
+            save_json(self.data / "cache" / "details.json", details, small=True)
+        films = [self._as_chosen(f) for f in self.result.films]
+        self.films = {f.code: f for f in films}
+        about = {**self.choices(), "scanned": self.result.when, "skipped": list(self.result.skipped), "unreadable": list(self.result.unreadable)}
+        self._shown = page.data(films, details, list(self.result.strays), about)
+        self.page = _made(self._shown)
+
+    def phone_page(self) -> Page:
+        """Made when the first phone asks for it."""
+        shown, last = self._shown, self._for_phone
+        if not last or last[0] is not shown:
+            last = self._for_phone = shown, _made(page.for_phone(shown))
+        return last[1]
+
+    def said(self) -> set[str]:
+        """The films the user named himself."""
+        return {film.code for film in self.films.values()
+                if all(self.codes.get(_file_key(f.path, f.bytes)) == film.code for f in (*film.files, *film.others))} if self.codes else set()
+
+    def unknown(self) -> set[str]:
+        """Unverified codes also need review when no source is enabled."""
+        return {t["code"] for t in (*self._shown["titles"], *self._shown["library_meta"].values()) if not t["found"]}
+
+    def lacking(self, who: int | None, name: str) -> list[dict]:
+        """What she made that is not here, as far as the weekly file knows. who: her number in it, when the page has one; of several women with one name nobody can tell which is meant."""
+        if "r18" not in self.settings.on:
+            return []
+        known = [who] if who is not None else r18.people(name)
+        return works.lacking(r18.films_with(known[0]), self.films) if len(known) == 1 else []
+
+    def elsewhere(self, code: str, number: str) -> dict:
+        """All that is known about one of those."""
+        details = r18.by_number(number)
+        if not details:
+            raise ValueError("找不到這部片的資料")
+        return page.elsewhere(code, titles.merge([("r18", details)]), self._shown)
+
+    def picture(self, code: str, kind: str) -> Path | None:
+        """A picture beside the film, as the page asks for it."""
+        film = self.films.get(code)
+        if not film or "nfo" not in self.settings.on:
+            return None
+        if code not in self.pictures or (cached := self.pictures.get(code, {}).get(kind)) and cached not in film.pictures:  # the program has just begun: the page of the last time names them
+            self._offline(film)
+        path = self.pictures.get(code, {}).get(kind)
+        return Path(path) if path and path in film.pictures and self.includes(path) else None
+
+
+def _made(shown: dict) -> Page:
+    version = hashlib.sha256(json.dumps(shown, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+    body = page.html({**shown, "about": {**shown["about"], "version": version}}).encode()
+    return Page(version, body, gzip.compress(body, compresslevel=6, mtime=0))
+
+
+def _inside(path: str, roots: tuple[str, ...]) -> bool:
+    return os.path.isabs(path) and any(Path(os.path.abspath(path)).is_relative_to(os.path.abspath(root)) for root in roots)
+
+
+def _file_key(name: str, size: int | str) -> str:
+    """With the whole path, so that a choice applies to exactly one file."""
+    return f"{name}|{size}"
+
+
+def _like(key: str) -> str:
+    """The key without the folder."""
+    path, _, size = key.rpartition("|")
+    return _file_key(Path(path).name, size)
+
+
+def _there(path: str) -> bool:
+    """Older versions kept only the name of a file, which lies nowhere."""
+    return os.path.isabs(path) and os.path.lexists(path)
+
+
+def _picture_url(code: str, kind: str, path: str) -> str:
+    """With a mark that changes when the picture is another one, as browsers keep pictures."""
+    return f"/picture/{code}/{kind}?{hashlib.sha256(path.encode()).hexdigest()[:8]}"
+
+
+def _complete(details: dict) -> bool:
+    return all(details.get(key) for key in ("title", "genres")) and bool(details.get("cover") or details.get("thumb")) or bool(details.get("own_tags"))

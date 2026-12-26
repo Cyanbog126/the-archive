@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>__NAME__</title>
+<link rel="icon" href="data:,">
+<style>
+:root { color-scheme: dark; }
+body { display: grid; place-content: center; min-height: 100dvh; margin: 0; padding: 0 28px; box-sizing: border-box; background: #0f1115; color: #eceef2;
+  font: 17px/1.7 -apple-system, "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; }
+h1 { margin: 0 0 8px; font-size: 22px; font-weight: 600; }
+p { max-width: 24em; margin: 0 0 20px; color: #a9b0bd; }
+form { display: flex; gap: 10px; }
+input, button { min-height: 48px; box-sizing: border-box; border: 0; border-radius: 10px; font: inherit; }
+input { flex: 1; min-width: 0; max-width: 11em; padding: 0 16px; background: #23262e; color: inherit; }
+button { padding: 0 22px; background: #ff5c7a; color: #1a0a0e; font-weight: 600; }
+</style>
+</head>
+<body>
+<main><h1>__NAME__</h1><p id="say" role="status">這支手機還沒連上。在電腦的「設定 → 手機」叫出 QR code，用手機的相機掃，或輸入旁邊的 6 位數字。</p>
+<form><input name="number" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6 位數字" aria-label="電腦上的 6 位數字"><button>連接</button></form></main>
+<script>
+// The key stands behind the # of the address, which no browser sends. It is good for one phone, and stays in the address: opened from the
+// browser of a code scanner in Safari, the page has to show it once more.
+const say = document.getElementById('say');
+function enter(key) {
+  if (!key) return;
+  say.textContent = '連線中…';
+  fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Shelf': '1' }, body: JSON.stringify({ key }) })
+    .then(async r => { if (r.ok) location.reload(); else { history.replaceState(null, '', '/'); say.textContent = (await r.json()).error; } })
+    .catch(() => { say.textContent = '連不到電腦。程式是不是關掉了？'; });
+}
+document.querySelector('form').addEventListener('submit', e => { e.preventDefault(); enter(e.target.number.value.replace(/\D/g, '')); });
+window.addEventListener('hashchange', () => enter(location.hash.slice(1)));
+enter(location.hash.slice(1));
+</script>
+</body>
+</html>

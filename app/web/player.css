@@ -1,0 +1,77 @@
+/* ▶︎ 播放: a layer over the whole page, the picture first, black whatever the theme. One page, three places for what stands
+   around the picture. Here: a wide window, with one line above it and what he needs rarely in a panel over it (更多). */
+.player { position: fixed; inset: 0; z-index: 60; display: grid; grid-template: 48px minmax(0, 1fr) / minmax(0, 1fr) auto auto; background: #000; color: #fff; font-size: var(--t2); color-scheme: dark;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); --accent: #ff5c7a; --muted: #ffffffa6; --line: #ffffff1f; }
+.player-title { grid-area: 1 / 1; align-self: center; min-width: 0; padding-left: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.player-title b { margin-right: 10px; font: 700 var(--t4)/1 var(--code); letter-spacing: .02em; }
+.player-bar { grid-area: 1 / 2; display: flex; align-items: center; gap: 26px; padding: 0 20px 0 26px; }
+.player-close { grid-area: 1 / 3; z-index: 1; align-self: center; width: 44px; height: 44px; margin-right: 10px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 18px; cursor: pointer; }
+.player-picture { grid-area: 2 / 1 / 3 / -1; position: relative; min-width: 0; min-height: 0; }
+.player video { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.player-more { grid-area: 2 / 1 / 3 / -1; z-index: 1; justify-self: end; align-self: start; box-sizing: border-box; width: 320px; max-height: calc(100% - 24px); margin-right: 12px; padding: 8px 20px;
+  overflow-y: auto; overscroll-behavior: contain; border-radius: 0 0 8px 8px; background: #16171cf2; }
+/* words to press, without boxes around them */
+.player-action { min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.player-action:disabled { opacity: .4; cursor: default; }
+.player-toggle[aria-expanded="true"], .player-action[data-player-watched][aria-pressed="true"] { color: var(--accent); }
+@media (hover: hover) { .player-action:hover:not(:disabled, .player-star), .player-close:hover, .player-pick:hover b { color: var(--accent); } }
+.player:focus { outline: none; }
+.player-close:focus-visible, .player-action:focus-visible, .player-issue input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.player-pick { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--muted); white-space: nowrap; }
+.player-pick[hidden] { display: none; }
+.player-pick-part span { display: none; }  /* 第 2 段 says it already */
+.player-pick b { display: inline-flex; align-items: center; gap: 2px; color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+.player-pick b::after { content: ""; width: 16px; height: 16px; background: var(--muted); -webkit-mask: var(--i-down) center / contain no-repeat; mask: var(--i-down) center / contain no-repeat; }
+.player-pick select { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; margin: 0; opacity: 0; font-size: 16px; }
+.player-pick:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* on the picture, in the middle: the corners above and the edge below belong to the buttons of the video */
+.player-note { position: absolute; inset: 8px 0 auto; display: grid; justify-items: center; gap: 6px; pointer-events: none; }
+.player-resume, .player-loading { margin: 0; padding: 0 14px; border-radius: 6px; background: #000000b3; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.player-resume:not([hidden]) { display: flex; align-items: center; gap: 14px; pointer-events: auto; }
+.player-loading { padding: 8px 14px; }
+/* what he keeps */
+.player-rate { display: flex; align-items: center; justify-content: space-between; gap: 0 12px; }
+.player-stars { display: flex; margin-left: -10px; }
+.player-star { min-width: 40px; color: #ffffff80; font-size: 22px; font-weight: 400; line-height: 1; }
+.player-star-on { color: #ffc94d; }
+.player-keep, .player-mark { border-top: 1px solid var(--line); }
+.player-keep { display: flex; align-items: center; gap: 22px; color: var(--muted); }
+.player-keep span { margin-right: auto; font-variant-numeric: tabular-nums; }
+.player-keep .player-action { color: #fff; }
+.player-issue:not([hidden]) { display: grid; grid-template-columns: 1fr auto auto; gap: 0 22px; padding-bottom: 4px; }
+.player-issue input { grid-column: 1 / -1; box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: #ffffff1f; color: inherit; font: inherit; font-size: 16px; }
+.player-issue input + .player-action { grid-column: 2; }
+.player-mark { display: grid; grid-template-columns: auto minmax(0, 1fr) 44px; align-items: center; gap: 0 14px; min-height: 44px; }
+.player-mark-time { padding-top: 3px; text-align: left; font: 700 18px/1 var(--code); letter-spacing: .03em; }
+.player-mark-note { overflow-wrap: anywhere; line-height: 1.4; }
+.player-mark > :last-child { margin-right: -14px; color: #ffffff80; font-weight: 400; }
+.player-watch-status { margin: 0; padding: 4px 0 10px; color: var(--accent); }
+.player-watch-status:empty { display: none; }
+@media (orientation: landscape) { .player:not(.player-open) .player-more { display: none; } }
+
+/* upright: everything is under the picture, where the thumb is */
+@media (orientation: portrait) {
+  .player { grid-template: 48px auto auto minmax(0, 1fr) / minmax(0, 1fr) auto; padding-bottom: 0; }
+  .player-title { padding-left: 16px; }
+  .player-close { grid-area: 1 / 2; margin-right: 4px; }
+  .player-picture { width: 100%; max-height: 60vh; max-height: 60dvh; aspect-ratio: var(--shape, 16 / 9); }
+  .player-bar { grid-area: 3 / 1 / 4 / -1; gap: 28px; padding: 6px 16px; }
+  .player-toggle { display: none; }
+  .player-more { grid-area: 4 / 1 / 5 / -1; justify-self: stretch; align-self: stretch; width: auto; max-height: none; margin: 0 16px; padding: 0 0 max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); border-radius: 0; background: none; }
+}
+/* on its side: the height is what is short, so the buttons stand on the edge, which is black there anyway. The iPhone may have its camera
+   in the middle of that edge: ✕ (and the part) above it, the others below it, a little into the strip of the home bar, or 字幕 would stand
+   behind the camera. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .player { grid-template: minmax(0, 1fr) / minmax(0, 1fr) max(60px, env(safe-area-inset-right)); padding-right: 0; }
+  .player-title, .player-pick span { display: none; }
+  .player-picture { grid-area: 1 / 1; }
+  .player-close { grid-area: 1 / 2; align-self: start; justify-self: center; margin: 4px 0 0; }
+  .player-bar { grid-area: 1 / 2; flex-direction: column; justify-content: flex-end; gap: 0; padding: 50px 0 4px; margin-bottom: max(-10px, -1 * env(safe-area-inset-bottom)); }
+  .player-bar > * { min-height: 42px; }
+  .player-pick b { gap: 0; }
+  .player-pick-part { margin-bottom: auto; }
+  .player-more { grid-area: 1 / 1; align-self: stretch; max-height: none; margin: 0; padding: 4px 18px; border-radius: 0; }
+  .player-issue:not([hidden]) { gap: 0 14px; }
+  .player-issue input, .player-issue input + .player-action { grid-column: auto; }  /* one line: the keyboard covers what is below it */
+}

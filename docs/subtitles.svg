@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 1068" role="img" aria-labelledby="t d">
+<title id="t">字幕流程圖</title>
+<desc id="d">影片聽寫兩次，兩份對照後刪掉亂編的句子，整理台詞並把名字換成代號，送到線上的 DeepSeek 翻譯，回來逐句檢查，有問題的重問，最後把名字換回來，存成影片旁邊的中文字幕。線上不能用時，改用自己電腦上的 Sakura 翻譯。</desc>
+<style>
+  svg { --bg: #fff; --box: #f4f5f7; --ink: #1b1f27; --soft: #5d6673; --line: #8a93a0; --out: #fde8ed; --out-ink: #a91340; }
+  @media (prefers-color-scheme: dark) { svg { --bg: #101217; --box: #1c2027; --ink: #eceef2; --soft: #a3abb8; --line: #6d7683; --out: #38161f; --out-ink: #ff93aa; } }
+  text { font: 15px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif; fill: var(--ink); }
+  .h { font-size: 18px; font-weight: 700; } .s { fill: var(--soft); } .place { font-weight: 700; fill: var(--soft); } .out { fill: var(--out-ink); }
+  .m { text-anchor: middle; } .gone { text-decoration: line-through; fill: var(--soft); }
+  .box { fill: var(--box); } .in { fill: var(--bg); } path { fill: none; stroke: var(--line); stroke-width: 1.5; } .dash { stroke-dasharray: 5 4; } .tip { fill: var(--line); stroke: none; }
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="tip" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect width="560" height="1068" fill="var(--bg)"/>
+<text x="20" y="34" class="place">自己的電腦</text>
+<text x="280" y="34" class="h m">影片</text>
+<path d="M280 44V60M146 82V60H414V82" marker-end="url(#a)"/><path d="M146 60V82" marker-end="url(#a)"/>
+
+<rect class="box" x="20" y="84" width="252" height="132"/>
+<text x="34" y="113" class="h">聽寫一</text><text x="34" y="138" class="s">balanced 模式，有時會亂編</text>
+<g lang="ja"><text x="34" y="170">奈々さん、明日も来る？</text><text x="34" y="197">ご視聴ありがとうございました</text></g>
+<rect class="box" x="288" y="84" width="252" height="132"/>
+<text x="302" y="113" class="h">聽寫二</text><text x="302" y="138" class="s">qwen 模式，有時聽錯數字</text>
+<text x="302" y="170" lang="ja">ななさん、明日も来る</text><text x="302" y="197" class="s">（這幾秒沒有人說話）</text>
+<path d="M146 216V234H414V216M280 234V252" marker-end="url(#a)"/>
+
+<rect class="box" x="20" y="254" width="520" height="126"/>
+<text x="34" y="283" class="h">刪掉亂編的句子</text>
+<text x="34" y="309" class="s">讀起來像編的，聽寫二在那幾秒也沒聽到，才會刪。</text><text x="34" y="331" class="s">空出來的地方，補上聽寫二聽到的話。</text>
+<text x="34" y="361" class="gone" lang="ja">ご視聴ありがとうございました</text>
+<path d="M280 380V404" marker-end="url(#a)"/>
+
+<rect class="box" x="20" y="406" width="520" height="126"/>
+<text x="34" y="435" class="h">整理台詞，名字換成代號</text>
+<text x="34" y="461" class="s">接回斷掉的句子，改正聽錯的名字。</text><text x="34" y="483" class="s">送出去的只有台詞，沒有片名和番號。</text>
+<text x="34" y="513" lang="ja">NAME1さん、明日も来る？</text>
+
+<rect x="288" y="558" width="272" height="190" fill="var(--out)"/>
+<path d="M422 532V596" marker-end="url(#a)"/><path class="dash" d="M50 532V596" marker-end="url(#a)"/>
+<text x="304" y="584" class="place out">線上</text>
+<text x="64" y="560" class="s">線上不能用，</text><text x="64" y="582" class="s">或查不到演員的名字</text>
+<rect class="in" x="304" y="598" width="236" height="132"/>
+<text x="318" y="627" class="h">DeepSeek 翻譯</text>
+<text x="318" y="653" class="s">兩份聽寫並排讓它對照，</text><text x="318" y="675" class="s">一次 40 句，附前 10 句</text>
+<text x="318" y="707">NAME1，明天也會來嗎？</text>
+<rect class="box" x="20" y="598" width="236" height="92"/>
+<text x="34" y="627" class="h">備用：Sakura</text>
+<text x="34" y="653" class="s">在自己的電腦用 Ollama 跑，</text><text x="34" y="675" class="s">翻完轉成繁體</text>
+
+<path d="M400 730V776" marker-end="url(#a)"/><path d="M480 778V732" marker-end="url(#a)"/><text x="490" y="768" class="s">重問</text>
+<rect class="box" x="304" y="778" width="236" height="92"/>
+<text x="318" y="807" class="h">逐句檢查</text>
+<text x="318" y="833" class="s">漏掉、還是日文、代號放錯人</text><text x="318" y="855" class="s">就重問那幾句</text>
+<path d="M422 870V896" marker-end="url(#a)"/><path class="dash" d="M138 690V896" marker-end="url(#a)"/>
+
+<rect class="box" x="20" y="898" width="520" height="80"/>
+<text x="34" y="927" class="h">名字換回來，改成台灣用語</text>
+<text x="34" y="957">奈奈，明天也會來嗎？</text>
+<path d="M280 978V1010" marker-end="url(#a)"/>
+<text x="280" y="1036" class="h m">片名.zh-TW.srt，放在影片旁邊</text>
+</svg>

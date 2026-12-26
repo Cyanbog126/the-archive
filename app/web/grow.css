@@ -1,0 +1,62 @@
+/* 擴充: what can be added, as a tree. The library is the trunk, every row a branch; a branch is lit as far as the program knows that it is in use */
+.grow { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 0 56px; max-width: 1240px; margin: 12px auto 40px; }
+.grow-head { grid-column: 1 / -1; margin: 0 0 30px; }
+.grow-head h2 { margin: 0 0 6px; font-size: 30px; line-height: 1.3; }
+.grow-head p { margin: 0; color: var(--muted); font-size: var(--t3); line-height: 1.6; }
+.grow-head p + p { margin-top: 2px; }
+.grow-tree { --tile: 68px; --row: 142px; --mid: calc(10px + var(--tile) / 2); --wire: 3px; position: relative; display: grid; grid-template-columns: 1.15fr repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(4, var(--row)); }
+.grow-trunk { --box: 104px; position: absolute; left: 0; top: calc(var(--row) * 1.5 + var(--mid) - var(--box) / 2); width: var(--box); text-align: center; }
+.grow-shelf { box-sizing: border-box; display: flex; align-items: flex-end; justify-content: center; gap: 3px; height: var(--box); padding: 12px 10px 0; background: var(--panel); border: var(--wire) solid var(--ink); }
+.grow-shelf i { flex: 0 1 auto; }
+.grow-trunk b { display: block; margin: 10px 0 0; font-size: var(--t4); line-height: 1.3; }
+.grow-trunk small { color: var(--muted); font-size: var(--t2); }
+.grow-stem { position: absolute; left: 104px; top: calc(var(--row) * 1.5 + var(--mid) - var(--wire) / 2); width: calc(100% * 1.15 / 4.15 - 104px); height: var(--wire); background: var(--ink); }
+.grow-node { grid-row: var(--r); grid-column: calc(var(--c) + 1); position: relative; display: grid; justify-items: center; align-content: start; min-width: 0; padding: 10px 0 0; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.grow-node::before { content: ""; position: absolute; top: calc(var(--mid) - var(--wire) / 2); right: calc(50% + var(--tile) / 2); width: calc(100% - var(--tile)); height: var(--wire); background: var(--ana-unseen); pointer-events: none; }
+.grow-node[data-first]::before { width: calc(50% - var(--tile) / 2); }
+.grow-node[data-first]::after { content: ""; position: absolute; left: 0; top: calc(var(--mid) - var(--wire) / 2); width: var(--wire); height: calc(var(--row) * var(--far) + var(--wire)); background: var(--ana-unseen); pointer-events: none; }  /* down to the stem */
+.grow-node[data-first="up"]::after { top: calc(var(--mid) - var(--wire) / 2 - var(--row) * var(--far)); }  /* up to it */
+.grow-node[data-how="on"]::before, .grow-node[data-how="on"]::after { background: var(--ink); z-index: 1; }
+.grow-tile { box-sizing: border-box; display: grid; place-content: center; width: var(--tile); height: var(--tile); border: var(--wire) solid var(--ana-unseen); color: var(--muted); }
+.grow-tile svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.grow-node[data-how="ref"] .grow-tile { border-style: dashed; }
+.grow-node:is(:hover, [aria-pressed="true"]) .grow-tile { color: var(--ink); }
+.grow-node[data-how="on"] .grow-tile { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.grow-node[aria-pressed="true"] .grow-tile { outline: 3px solid var(--accent); outline-offset: 3px; }
+.grow-name { display: grid; max-width: 100%; margin: 10px 0 0; line-height: 1.35; }
+.grow-name b { font-size: var(--t3); font-weight: 600; }
+.grow-name small { color: var(--muted); font-size: 13px; }
+.grow-key { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 20px 0 0; color: var(--muted); }
+.grow-key span::before { content: ""; display: inline-block; box-sizing: border-box; width: 14px; height: 14px; margin: 0 8px -2px 0; border: 2px solid var(--ana-unseen); }
+.grow-key [data-how="on"]::before { background: var(--ink); border-color: var(--ink); }
+.grow-key [data-how="ref"]::before { border-style: dashed; }
+.grow-leaf { align-self: start; min-height: 568px; padding: 0 0 0 32px; border-left: 1px solid var(--line); overflow-wrap: anywhere; }
+.grow-leaf h3 { margin: 0; font-size: 24px; line-height: 1.35; }
+.grow-leaf p, .grow-leaf ol { margin: 0; font-size: 15px; line-height: 1.75; }
+.grow-leaf .note { margin: 2px 0 14px; font-size: var(--t2); }
+.grow-leaf h4 { margin: 22px 0 6px; color: var(--muted); font-size: var(--t2); font-weight: 600; }
+.grow-leaf dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 16px; margin: 18px 0 0; padding: 14px 0; border: solid var(--line); border-width: 1px 0; line-height: 1.6; }
+.grow-leaf dt { color: var(--muted); }
+.grow-leaf dd { margin: 0; }
+.grow-leaf ol { padding: 0 0 0 1.4em; }
+.grow-leaf li { margin: 0 0 4px; }
+.grow-leaf .link { min-height: 0; }
+.grow-leaf code { font-size: .95em; }
+@media (max-width: 1100px) {
+  .grow { grid-template-columns: minmax(0, 1fr); }
+  .grow-leaf { min-height: 0; margin: 32px 0 0; padding: 24px 0 0; border: 0; border-top: 1px solid var(--line); }
+}
+@media (max-width: 760px) {
+  .grow { margin-top: 8px; }
+  .grow-head { margin: 0 0 18px; }
+  .grow-head h2 { font-size: 24px; }
+  .grow-tree { --tile: 50px; --row: 128px; grid-template-columns: 66px repeat(3, minmax(0, 1fr)); }
+  .grow-trunk { --box: 54px; }
+  .grow-stem { left: 54px; width: 12px; }
+  .grow-shelf { gap: 1px; padding: 6px 4px 0; }
+  .grow-trunk b { font-size: var(--t2); }
+  .grow-trunk small { display: none; }
+  .grow-tile svg { width: 24px; height: 24px; }
+  .grow-name b { font-size: 13px; }
+  .grow-name small { font-size: 11px; }
+}

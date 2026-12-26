@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>__NAME__</title>
+<link rel="icon" href="data:,">
+<script>try { const t = localStorage.getItem('shelf-theme'); if (t) document.documentElement.dataset.theme = t;
+  const p = localStorage.getItem('shelf-tab'); if (p) document.documentElement.dataset.page = p; } catch (e) {}</script>
+<script id="outing">__HEAD_JS__
+</script>
+<style>
+__STYLES__
+</style>
+</head>
+<body>
+<button id="outing-cover" type="button" tabindex="-1">停在這裡，點一下繼續</button>
+<header>
+  <h1><span class="brand">__NAME__</span><span class="page-name" id="page-name"></span></h1>
+  <nav aria-label="主要分頁">
+    <button class="tab" type="button" data-group="library" data-tab="library">片庫</button>
+    <button class="tab" type="button" data-group="actresses" data-tab="actresses">女優</button>
+    <button class="tab" type="button" data-group="analysis" data-tab="analysis">分析</button>
+    <button class="tab" type="button" data-group="links" data-tab="links" hidden>丟連結</button>
+    <button class="tab" type="button" data-group="settings" data-tab="settings">設定</button>
+  </nav>
+  <div class="search">
+    <input type="search" id="q" placeholder="搜尋女優、番號、標籤" aria-label="搜尋女優、番號、標籤" title="多個關鍵字用空格分開，要同時符合；番號不用打橫線（abc123）。按 / 跳到這裡，Esc 清除">
+    <button class="search-cancel" id="q-close" type="button">取消</button>
+  </div>
+  <div class="head-btns">
+    <button class="search-open" id="q-open" type="button">搜尋</button>
+    <button class="outing-btn" id="outing-btn" type="button" aria-pressed="false" title="外出模式：整個網站看起來像一個漫畫收藏，圖片、名字、番號、片名和標籤都換成編出來的；按鈕照常能用，再按一次就變回來。影片開著時離開這個視窗，影片會停下來並蓋住，點一下再繼續">外出</button>
+    <button class="theme-btn" id="theme-btn" type="button"></button>
+  </div>
+</header>
+<div class="page">
+  <nav class="subnav" id="subnav" aria-label="同一類的頁面"></nav>
+  <main id="view"></main>
+</div>
+<footer><p id="stats"></p></footer>
+<div id="detail-overlay" class="detail-overlay" hidden></div>
+<div id="lightbox" class="lb-overlay" hidden></div>
+<div id="msg" class="toast" role="status" hidden></div>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+__MAIN_JS__
+</script>
+</body>
+</html>

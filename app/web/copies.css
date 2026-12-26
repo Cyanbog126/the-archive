@@ -1,0 +1,30 @@
+/* The copies of one film side by side (copies.js). The best of each column stands out, the rest is quiet. */
+.copies-say { margin: 0 0 8px; }
+.copy { display: grid; grid-template-columns: 16px minmax(0, 1fr) 60px 100px 68px 72px 84px; gap: 4px 16px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line); }
+.copy-head { padding: 0 0 6px; border: 0; color: var(--muted); font-size: var(--t1); }
+.copy-no { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.copy-file { min-width: 0; overflow-wrap: anywhere; }
+.copy-file > * { display: block; }
+.copy-file small { color: var(--muted); font-size: var(--t1); }
+.copy-cell { color: var(--muted); font-variant-numeric: tabular-nums; }
+.copy-cell i { display: none; }
+.copy-best { color: var(--ink); font-weight: 600; }
+.copy-acts { display: grid; justify-items: end; gap: 2px; margin-top: -3px; }
+.copy-acts > * { display: inline-flex; align-items: center; min-height: 28px; padding: 0; white-space: nowrap; }
+.copy-now, .copy-on .copy-no { color: var(--accent); font-weight: 600; }
+.copy-take { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.settings.copies-page { max-width: 1040px; }
+.copies-page h3 { display: flex; align-items: baseline; gap: 14px; margin: 28px 0 6px; }
+.copies-page h3 span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: var(--t2); font-weight: 400; }
+.copies-page .note .link { margin: 0 4px; }
+.copies-code { flex: none; padding: 0; border: 0; background: none; color: var(--ink); font: 700 24px/1.2 var(--code); letter-spacing: .02em; cursor: pointer; }
+.copies-code:hover { color: var(--accent); }
+@media (max-width: 760px) {  /* what a copy is stands below its name, each with its label */
+  .copy { grid-template-columns: 16px repeat(2, minmax(0, 1fr)); }
+  .copy-head { display: none; }
+  .copy-file, .copy-acts { grid-column: 2 / -1; }
+  .copy-cell:nth-child(odd) { grid-column: 2; }
+  .copy-cell i { display: inline; margin-right: 8px; color: var(--muted); font-weight: 400; font-style: normal; font-size: var(--t1); }
+  .copy-acts { display: flex; gap: 24px; margin: 0; }
+  .copy-acts > * { min-height: 44px; }
+}

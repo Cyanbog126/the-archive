@@ -1,0 +1,44 @@
+/* 設定 → 改名: old names on the left, new ones on the right. The code stands out in both, so that a wrong one is seen on the way down. */
+.rename { max-width: 1080px; margin: 0 auto; --ren-new: 240px; --ren-more: 100px; }
+.ren-back { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; margin: 0 0 12px; }
+.ren-back .ctl { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.ren-failed { margin: 0 0 20px; }
+.ren-bar { position: sticky; top: var(--pinned); z-index: 3; padding: 8px 0 6px; border-bottom: 1px solid var(--line); background: var(--bg); }
+.ren-list > :first-child { border-top: 0; }
+.ren-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }
+.ren-acts .note { margin: 0; }
+.ren-head { display: grid; grid-template-columns: minmax(0, 1fr) var(--ren-new) var(--ren-more); column-gap: 16px; margin: 10px 0 0; padding-left: 32px; color: var(--muted); font-size: var(--t1); }
+.ren { display: grid; grid-template-columns: minmax(0, 1fr) var(--ren-more); align-items: start; column-gap: 16px; padding: 6px 0; border-top: 1px solid var(--line); }
+.ren-film { display: grid; grid-template-columns: 18px minmax(0, 1fr) var(--ren-new); gap: 4px 14px; padding: 6px 0; cursor: pointer; }
+.ren-film input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--accent); }
+.ren-old { grid-column: 2; color: var(--muted); overflow-wrap: anywhere; }
+.ren-old b, .ren-new b { color: var(--ink); font-weight: 600; }
+.ren-old small { display: block; font-size: var(--t1); }
+.ren-new { grid-column: 3; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.ren-film input:not(:checked) ~ .ren-new { opacity: .45; }
+.ren-more { display: flex; align-items: center; justify-content: flex-end; gap: 4px; font-size: var(--t1); font-variant-numeric: tabular-nums; }
+.ren-more::after { content: ""; flex: none; width: 14px; height: 14px; background: currentColor; -webkit-mask: var(--i-down) center / contain no-repeat; mask: var(--i-down) center / contain no-repeat; }
+.ren-more[aria-expanded="true"]::after { transform: rotate(180deg); }
+.ren-beside { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--ren-new) + var(--ren-more) + 16px); gap: 4px 16px; padding: 4px 0 8px 32px; color: var(--muted); font-size: var(--t1); overflow-wrap: anywhere; }
+.ren-beside[hidden] { display: none; }
+.ren-beside p { grid-column: 1 / -1; margin: 0; }
+.ren-doubt { grid-column: 1 / -1; flex-wrap: wrap; gap: 4px 14px; padding: 0 0 6px 32px; border: 0; color: var(--accent); }
+.ren-doubt input { width: 160px; padding: 6px 10px; }
+.rename h3 { margin-top: 32px; }
+.ren .fill-done { grid-column: 1 / -1; padding: 0 0 6px 32px; border: 0; }
+.ren-not { margin: 0; padding: 0; list-style: none; }
+.ren-not li { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 2px 16px; padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.ren-not b { font-weight: 600; }
+.ren-not small { grid-column: 2; color: var(--muted); font-size: var(--t1); }
+@media (max-width: 860px) {  /* one below the other */
+  .rename { --ren-more: 92px; }
+  .ren-head { display: none; }
+  .ren-film { grid-template-columns: 18px minmax(0, 1fr); }
+  .ren-new { grid-column: 2; margin: 0 0 4px; }
+  .ren-new::before { content: "→ "; color: var(--muted); }
+  .ren-beside { grid-template-columns: minmax(0, 1fr); }
+  .ren-beside > span:nth-child(odd)::before { content: "→ "; }  /* the folder is the first child, so the new names are the odd ones */
+  .ren-not li { grid-template-columns: minmax(0, 1fr); }
+  .ren-not small { grid-column: 1; }
+  .ren-doubt input { flex: 0 1 160px; }
+}

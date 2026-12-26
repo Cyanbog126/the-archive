@@ -1,0 +1,60 @@
+/* 開始用: the steps on the left, films of his own on the right */
+:root[data-page="start"] :is(header nav, .search, .search-open, .outing-btn, .subnav), :root[data-page="start"] footer { display: none; }
+:root[data-page="start"] .theme-btn { margin-left: auto; }
+:root[data-page="start"] .head-btns { margin-left: auto; }
+.start { display: grid; grid-template-columns: minmax(0, 600px) 400px; column-gap: 104px; width: fit-content; max-width: 100%; margin: 28px auto 0; }
+.start-head { grid-column: 1 / -1; margin: 0 0 40px; }
+.start-head h2 { margin: 0 0 6px; font-size: 30px; line-height: 1.3; }
+.start-head p { margin: 0; color: var(--muted); font-size: var(--t3); }
+.start-step { position: relative; overflow-wrap: anywhere; padding: 0 0 34px 56px; counter-increment: start; }
+.start-steps { counter-reset: start; }
+.start-step::before { content: counter(start); position: absolute; left: 0; top: 0; display: grid; place-content: center; width: 34px; height: 34px; border-radius: 50%; background: var(--control); color: var(--muted); font-weight: 600; }
+.start-step[data-how="now"]::before { background: var(--accent); color: var(--on-accent); }
+.start-step[data-how="done"]::before { content: "✓"; color: var(--ana-watched); }
+.start-step:not(:last-child)::after { content: ""; position: absolute; left: 16px; top: 42px; bottom: 8px; width: 2px; background: var(--line); }
+.start-step h3 { margin: 0; font-size: var(--t4); line-height: 34px; }
+.start-step:is([data-how="later"], [data-how="skipped"]) h3 { color: var(--muted); font-weight: 500; }
+.start-step p, .start-step .note { margin: 6px 0 0; line-height: 1.7; }
+.start-step .job-bar { margin: 10px 0 4px; }
+.start-step .link { min-height: 36px; }
+.start-step p .link { min-height: 0; }
+.start-step .pick { margin: 12px 0 0; }
+.start-step .folders { margin: 10px 0 4px; }
+.start-count { font-size: var(--t3); }
+.start-count b { margin-right: 6px; font: 700 34px/1.2 var(--code); font-variant-numeric: tabular-nums; }
+.start-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin: 16px 0 0; }
+.start-act > .pick { flex: 1 0 100%; margin: 0; }
+.start-net { margin: 16px 0 0; padding: 14px 18px; border-radius: 12px; background: var(--panel); }
+.start-net > p { margin: 0 0 4px; }
+.start-net .sources { margin: 0; }
+.start-net .source:first-child { border: 0; }
+.start-net .start-act { margin: 4px 0 0; }
+.start-step .phone-code { margin: 16px 0 0; }
+.start-step .phone-code p { margin: 0 0 6px; }
+.start-step .qr { width: 180px; height: 180px; }
+.start-look > p { margin: 7px 0 12px; color: var(--muted); }
+.start-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 14px; }
+.start-tile .lib-cover img { position: absolute; inset: 0; }
+.start-none { aspect-ratio: .7; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--line); }
+.start-tile > b { display: block; margin: 7px 0 0; overflow: hidden; font: 700 16px/1.2 var(--code); white-space: nowrap; text-overflow: ellipsis; }
+.start-tile > small { display: block; overflow: hidden; color: var(--muted); font-size: var(--t1); white-space: nowrap; text-overflow: ellipsis; }
+.start-end { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px; margin: 36px 0 24px; padding: 24px 0 0; border-top: 1px solid var(--line); }
+.start-end:empty { display: none; }
+.start-end .note { margin: 0; }
+@media (max-width: 1160px) { .start { column-gap: 56px; grid-template-columns: minmax(0, 600px) minmax(0, 320px); } }
+@media (max-width: 980px) {
+  .start { grid-template-columns: minmax(0, 1fr); width: auto; margin-top: 8px; }
+  .start-head { margin: 0 0 24px; }
+  .start-head h2 { font-size: 24px; }
+  .start-look { order: 1; margin: 0 0 28px; }
+  .start-steps { order: 2; }
+  .start-end { order: 3; margin-top: 0; }
+  .start-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .start-tile:nth-child(n+5) { display: none; }
+}
+@media (max-width: 760px) {
+  :root[data-page="start"] { --tab-h: 0px; }
+  :root[data-page="start"] .brand { display: inline; }
+  :root[data-page="start"] .page-name { display: none; }
+  .start-step { padding-left: 48px; }
+}

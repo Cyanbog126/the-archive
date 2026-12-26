@@ -1,0 +1,24 @@
+/* 丟連結, and the connection to OpenList in 設定 */
+header nav .tab[hidden] { display: none; }
+.links textarea { display: block; width: 100%; min-height: 120px; box-sizing: border-box; margin: 0 0 10px; padding: 12px 14px; border: 0; border-radius: 10px; background: var(--control); color: var(--ink);
+  font: inherit; line-height: 1.5; resize: vertical; overflow-wrap: anywhere; }
+.link-rows { margin: 0 0 16px; padding: 0; list-style: none; }
+.link-rows li { padding: 10px 0; border-top: 1px solid var(--line); }
+.link-rows li > .note, .link-rows li > .job-error, .link-ok { display: block; margin: 4px 0 0 30px; }
+.link-rows label { display: flex; gap: 12px; min-width: 0; cursor: pointer; }
+.link-rows label > span, .link-task > span:first-child { min-width: 0; }
+.link-rows input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); }
+.link-rows b { font-weight: 600; }
+.link-rows em { margin-left: 10px; color: var(--accent); font-size: var(--t1); font-style: normal; }
+.link-rows small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+.link-ok { color: var(--muted); }
+.link-task { display: flex; justify-content: space-between; gap: 16px; }
+.link-task > span:last-child { flex: none; margin: 0; }
+.link-rows .job-bar { margin: 8px 0 2px; }
+.openlist { display: grid; gap: 12px; max-width: 460px; margin: 0 0 12px; }
+.openlist label { display: grid; gap: 6px; color: var(--muted); }
+.openlist input { min-width: 0; padding: 10px 12px; border: 0; border-radius: 8px; background: var(--control); color: var(--ink); font: inherit; }
+.openlist .primary { justify-self: start; }
+.openlist-tools .chip { min-height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--control); color: var(--ink); font: inherit; cursor: pointer; }
+.openlist-tools .chip[aria-pressed="true"] { color: var(--accent); font-weight: 600; }
+@media (max-width: 760px) { .links textarea, .openlist input { font-size: 16px; } }  /* smaller letters make iPhones zoom in */

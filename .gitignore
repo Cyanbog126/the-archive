@@ -1,0 +1,8 @@
+# What the program writes: settings, caches, what was watched
+/data/
+/dist/
+__pycache__/
+.pytest_cache/
+.DS_Store
+# Notes of whoever is working on it
+/PROGRESS.md
