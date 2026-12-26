@@ -13,7 +13,7 @@ SITE = {"id": "jav321", "name": "Jav321", "about": "", "online": True, "on": Fal
 def data(films: int = 0, found: int = 0, *, folder: bool = True, weekly: str = "", site_on: bool = False) -> dict:
     rows = [{"code": f"ABC-{n:03}", "folder": "/films", "file": f"{n}.mp4", "subtitle_type": "none", "date": "2026-01-02", "seq": n, "bytes": 1} for n in range(films)]
     titles = [{"code": r["code"], "found": n < found, "title": "x" if n < found else "", "actresses": [], "genres": [], **({"cover": f"https://x/{n}.jpg"} if n < found else {})} for n, r in enumerate(rows)]
-    about = {"folders": ["/films"] if folder else [], "scanned": "2026-01-02 10:00" if folder else "", "version": 1, "data": "D:\\my-shelf\\data", "weekly": weekly, "sources": [{**SITE, "on": site_on}]}
+    about = {"folders": ["/films"] if folder else [], "scanned": "2026-01-02 10:00" if folder else "", "version": 1, "data": "D:\\the-archive\\data", "weekly": weekly, "sources": [{**SITE, "on": site_on}]}
     return {"stats": {"films": films, "found": found, "strays": 0}, "titles": titles, "library": rows, "library_meta": {}, "actresses": [], "person_tag_labels": {}, "genre_zh": {}, "genre_aliases": {},
             "strays": [], "about": about, "kanji_fold": {}}
 
@@ -36,7 +36,7 @@ def test_one_step_after_the_other(shown, kept, states, ready):
 
 @needs_node
 def test_it_says_where_the_download_goes():
-    assert "程式的資料夾裡：D:\\my-shelf\\data<" in look("startWeekly('now')[1]", data(3))
+    assert "程式的資料夾裡：D:\\the-archive\\data<" in look("startWeekly('now')[1]", data(3))
 
 
 @needs_node
@@ -70,18 +70,18 @@ def test_his_own_films_stand_beside_it():
 
 
 def test_the_note_lies_beside_the_folder_in_the_zip(tmp_path):
-    (tmp_path / "my-shelf").mkdir()
-    (tmp_path / "my-shelf" / "start.bat").write_text("x")
-    pack.pack(tmp_path / "my-shelf", tmp_path / "x.zip")
+    (tmp_path / "the-archive").mkdir()
+    (tmp_path / "the-archive" / "start.bat").write_text("x")
+    pack.pack(tmp_path / "the-archive", tmp_path / "x.zip")
     with zipfile.ZipFile(tmp_path / "x.zip") as z:
-        assert z.namelist() == ["先看我.txt", "my-shelf/start.bat"]
+        assert z.namelist() == ["先看我.txt", "the-archive/start.bat"]
         note = z.read("先看我.txt")
     assert note.startswith(b"\xef\xbb\xbf") and b"\r\n" in note and all(words in note.decode("utf-8-sig") for words in ("解壓縮全部", "無法確認發行者", "取消勾選", "仍要執行", "不知道哪裡來的，就不要開"))
 
 
 def test_package_includes_licenses(tmp_path, monkeypatch):
     monkeypatch.setattr(pack, "python", lambda to: None)
-    folder = tmp_path / "my-shelf"
+    folder = tmp_path / "the-archive"
     pack.program(folder)
     assert (folder / "LICENSE").read_text(encoding="utf-8").startswith("MIT License")
     assert "END OF TERMS AND CONDITIONS" in (folder / "licenses/Apache-2.0.txt").read_text(encoding="utf-8")

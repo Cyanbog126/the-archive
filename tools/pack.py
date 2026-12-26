@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 VERSION, SHA256 = "3.14.11", "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
 SOURCE = f"https://www.python.org/ftp/python/{VERSION}/python-{VERSION}-embed-amd64.zip"
 TAKEN = ("app", "docs", "LICENSE", "licenses", "README.md", "THIRD_PARTY.md", "start.bat")
-FOLDER = "my-shelf"
+FOLDER = "the-archive"
 FIRST = "先看我.txt"  # beside the folder, so that it is seen before anything is unpacked
 
 

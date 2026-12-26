@@ -60,7 +60,7 @@ const HELP = [
     ['shut', '網頁打不開', () => '<p>黑色視窗要開著，網頁才能用。關掉了就再點兩下 <code>start.bat</code>。</p>'],
     ['blue', '點 start.bat，Windows 跳出警告', () => `<p>這個程式沒有買簽章，Windows 才會這樣問。確定檔案是從你信任的人或網頁拿到的，再照下面按。不知道哪裡來的，就不要開。</p>
       <ul><li>白色小視窗<b>「無法確認發行者」</b>：把「開啟這個檔案前一定要先詢問」取消勾選，再按「執行」。以後就不會再問。</li><li>藍色畫面<b>「Windows 已保護您的電腦」</b>：按「其他資訊」，再按「仍要執行」。</li></ul>`],
-    ['update', '換新版', () => `<ol><li>關掉黑色視窗。</li><li>把新的 zip 解壓縮到另一個資料夾，不要蓋掉舊的。</li><li>把舊的 <code>my-shelf</code> 裡的 <code>data</code> 整個複製到新的 <code>my-shelf</code> 裡。設定、評分、看到哪裡都在裡面。</li><li>打開新的 <code>start.bat</code>。看起來沒問題，再刪掉舊的資料夾。</li></ol><p>${ABOUT.program ? `現在這個是 ${esc(ABOUT.program)}。` : ''}版本寫在「設定」最下面。</p>`],
+    ['update', '換新版', () => `<ol><li>關掉黑色視窗。</li><li>把新的 zip 解壓縮到另一個資料夾，不要蓋掉舊的。</li><li>把舊的 <code>the-archive</code> 裡的 <code>data</code> 整個複製到新的 <code>the-archive</code> 裡。設定、評分、看到哪裡都在裡面。</li><li>打開新的 <code>start.bat</code>。看起來沒問題，再刪掉舊的資料夾。</li></ol><p>${ABOUT.program ? `現在這個是 ${esc(ABOUT.program)}。` : ''}版本寫在「設定」最下面。</p>`],
     ['move', '備份、換電腦、解除安裝', () => '<p>設定、評分、看到哪裡，全部在程式資料夾的 <code>data</code> 裡，換電腦請保留它，OpenList 可能需要重新連接。不想用了，把整個資料夾刪掉，影片不會受影響。</p><p><code>data</code> 裡有 OpenList 的令牌，不要傳給別人。另請在電腦和手機清除片庫網址的網站資料。</p>'],
   ]],
 ];

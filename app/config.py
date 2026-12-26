@@ -5,8 +5,8 @@ from pathlib import Path
 
 from .files import load_own, save_json
 
-VERSION = "2026.12.26-5"  # the day it was made, as the settings page shows it
-NAME = "我的片庫"  # shown at the top of the page
+VERSION = "2026.12.26-6"  # the day it was made, as the settings page shows it
+NAME = "The ArchiVe"  # shown at the top of the page
 PORT = 8770
 ROOT = Path(__file__).resolve().parent.parent
 
