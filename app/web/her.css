@@ -49,3 +49,11 @@
 .jacket-over .detail-sheet { animation: jacket-page .2s var(--jacket-wait, 0s) both; }
 .jacket-over .detail-cover-btn { visibility: hidden; }
 @keyframes jacket-gone { to { opacity: 0; } }
+/* 合併別名 (alias.js), on the computer alone */
+.outing .her-alias { display: none; }
+.her-alias { margin: 0; max-width: 560px; }
+.her-alias .her-note { margin: 4px 0 12px; line-height: 1.6; }
+.her-alias .edit-field label { display: block; margin-bottom: 6px; }
+.alias-list { list-style: none; margin: 0; padding: 0; }
+.alias-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-height: 44px; border-top: 1px solid var(--line); }
+.alias-list span { flex: 1; min-width: 8em; font-weight: 600; overflow-wrap: anywhere; }

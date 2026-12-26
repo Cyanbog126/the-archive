@@ -135,7 +135,7 @@ function anaMatchRow(rec, f, opts = {}) {
   if (state.q) {
     const t = rec.t;
     if (!matchQ(rec.code, t.title, t.title_zh, t.maker, t.label, t.series, rec.directors.join(' '),
-      (t.actresses || []).map(a => (a.kanji || '') + ' ' + (a.romaji || '')).join(' '), libGenresSearch(t.genres))) {
+      (t.actresses || []).flatMap(herWords).join(' '), libGenresSearch(t.genres))) {
       return false;
     }
   }

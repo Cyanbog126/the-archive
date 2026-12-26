@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
-from . import config, edits, namesakes, nfo, page, pictures, subtitles, titles, works
+from . import aliases, config, edits, namesakes, nfo, page, pictures, subtitles, titles, works
 from .cache import Answers, FileFacts
 from .diskpaths import disk_path
 from .files import load_json, load_own, save_json
@@ -64,6 +64,7 @@ class Library:
         self.chosen: dict[str, dict] = load_own(data / "copies.json")  # code -> {"path", "bytes"} of the first file of the copy that plays, when the user chose one
         self.meant: dict[str, str] = load_own(data / "namesakes.json")  # code -> FANZA's number of the film the user meant, where several have that code
         self.edits = load_own(data / "edits.json")
+        self.aliases = load_own(data / "aliases.json")
         self._sources: dict = {}
         self.facts = FileFacts(data / "cache" / "files.json")
         self.answers = {s.id: Answers(data / "cache" / f"{s.id}.json") for s in ALL if s.online}
@@ -247,6 +248,18 @@ class Library:
             if not rows:
                 del saved[code]
             self._save_edits(saved)
+            busy = self.job["state"] != "idle"
+            self.again = self.again or busy
+            if not busy:
+                self._build({})
+            return busy
+
+    def alias(self, act: str, who: dict, other: dict) -> bool:
+        """Several names of one woman: aliases.changed. Return whether a job is still building the page."""
+        with self.lock:
+            saved = aliases.changed(self.aliases, act, who, other)
+            save_json(self.data / "aliases.json", saved)
+            self.aliases = saved
             busy = self.job["state"] != "idle"
             self.again = self.again or busy
             if not busy:
@@ -605,7 +618,7 @@ class Library:
         visible, bound = edits.overlay({code: details.get(code, {}) for code in self.films}, self.edits)
         if bound != self.edits:
             self._save_edits(bound)
-        self._shown = page.data(films, visible, list(self.result.strays), about)
+        self._shown = page.data(films, visible, list(self.result.strays), about, aliases.groups(self.aliases))
         about["why"] = {code: self._why(code, about["weekly"]) for code in sorted(self.unknown())}
         self.page = _made(self._shown)
 
@@ -629,15 +642,19 @@ class Library:
         """What she made that is not here, as far as the weekly file knows. who: her number in it, when the page has one; of several women with one name nobody can tell which is meant."""
         if "r18" not in self.settings.on:
             return []
-        known = [who] if who is not None else r18.people(name)
-        return works.lacking(r18.films_with(known[0]), self.films) if len(known) == 1 else []
+        films = {}
+        for her in page.names_of({"name": name, **({"id": who} if who is not None else {})}, self._shown, aliases.groups(self.aliases)):
+            known = [her["id"]] if "id" in her else r18.people(her["name"])
+            if len(known) == 1:
+                films.update((f["number"], f) for f in r18.films_with(known[0]))
+        return works.lacking(list(films.values()), self.films) if films else []
 
     def elsewhere(self, code: str, number: str) -> dict:
         """All that is known about one of those."""
         details = r18.by_number(number)
         if not details:
             raise ValueError("找不到這部片的資料")
-        return page.elsewhere(code, titles.merge([("r18", details)]), self._shown)
+        return page.elsewhere(code, titles.merge([("r18", details)]), self._shown, aliases.groups(self.aliases))
 
     def picture(self, code: str, kind: str) -> Path | None:
         """A picture beside the film, as the page asks for it."""

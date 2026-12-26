@@ -24,6 +24,10 @@ const actUrl = n => 'https://javdb.com/search?q=' + encodeURIComponent(queryName
 // The same matching of names as app/people.py: every part of 新名（旧名） counts
 const nkey = s => String(s || '').toLowerCase().replace(/[ ・·　]/g, '');
 const nameKeys = n => [nkey(n), ...String(n || '').split(/[（）()]/).map(nkey)].filter(Boolean);
+// Every name she goes by, with the ones the user put together (app/aliases.py), and all of it with the readings, for searching
+const herNames = a => [a.kanji, ...(a.also || []).map(b => b.name)].filter(Boolean);
+const herWords = a => [...herNames(a), ...[a, ...(a.also || [])].flatMap(b => [b.kana, b.romaji])].filter(Boolean);
+const isHer = (a, name) => herNames(a).includes(name);
 const queryName = n => String(n).split(/[（(]/)[0].trim() || String(n).trim();
 // Whose picture a box holds, for 外出模式: disguise.js puts an invented one there (--of), and where that fails a plain colour shows (--tone, outing.css).
 // The colour follows the name or code, so a title keeps it from page to page; the last step throws neighbours like ABC-101 and ABC-102 far apart.

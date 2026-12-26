@@ -31,7 +31,7 @@ function actressCard(a) {
     </div>`;
 }
 R.actresses = () => {
-  const words = a => [a.kanji, a.kana, a.romaji, a.codes.join(' '), (a.person_tags || []).flatMap(t => [t, ...(PTAG_JA[t] || []).flatMap(ja => [ja, ...genreAliases(ja)])]).join(' | ')];
+  const words = a => [...herWords(a), a.codes.join(' '), (a.person_tags || []).flatMap(t => [t, ...(PTAG_JA[t] || []).flatMap(ja => [ja, ...genreAliases(ja)])]).join(' | ')];
   const list = [...D.actresses].sort(SORTS[state.sort][1]).filter(a => (!state.ptag || (a.person_tags || []).includes(state.ptag)) && matchQ(...words(a)));
   const tagCount = {};
   D.actresses.forEach(a => (a.person_tags || []).forEach(t => { tagCount[t] = (tagCount[t] || 0) + 1; }));

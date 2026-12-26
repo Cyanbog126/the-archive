@@ -4,11 +4,12 @@ const HER_KEY = 'her:';  // her:NAME stands where a title has its code
 const HER_SHELF_LEAST = 8;  // fewer titles show their covers instead
 const herOf = key => String(key ?? '').startsWith(HER_KEY) ? String(key).slice(HER_KEY.length) : '';
 function herListed(name) {  // her record; a former name that two of them had once says nothing
-  const keys = nameKeys(name), same = D.actresses.filter(a => nameKeys(a.kanji).some(k => keys.includes(k)));
+  const keys = nameKeys(name), same = D.actresses.filter(a => herNames(a).flatMap(nameKeys).some(k => keys.includes(k)));
   return same.find(a => a.kanji === name) || (same.length === 1 ? same[0] : undefined);
 }
-const herKey = name => HER_KEY + (herListed(name)?.kanji || name);
-const herKnown = name => !!herListed(name) || [...Object.values(D.library_meta || {}), ...AWAY.values()].some(t => (t.actresses || []).some(a => a.kanji === name));
+const herShown = name => herListed(name)?.kanji || name;  // the page may have been opened under another of her names
+const herKey = name => HER_KEY + herShown(name);
+const herKnown = name => !!herListed(name) || [...Object.values(D.library_meta || {}), ...AWAY.values()].some(t => (t.actresses || []).some(a => isHer(a, name)));
 // The newest first; without a date it comes last. 合集 do not count, as in 片庫.
 function herTitles(name) {
   const when = r => String(libTitle(r).release || '');
@@ -19,7 +20,7 @@ const AWAY = new Map();  // code -> a title that is not in the library: what her
 const herLacks = new Map();  // her name -> { rows, soon }, { error }, or {} while the answer is on its way
 const HER_LISTS = { lacks: 10, soon: 4 }, HER_MORE = 60;  // so many lines first, and with each press
 const today = () => { const d = new Date(), two = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
-const herPerson = name => herListed(name) || [...AWAY.values()].flatMap(t => t.actresses).find(a => a.kanji === name);
+const herPerson = name => herListed(name) || [...AWAY.values()].flatMap(t => t.actresses).find(a => isHer(a, name));
 function learnAway(titles) {
   for (const t of titles) if (!AWAY.get(t.code)?.whole) AWAY.set(t.code, t);
   if (typeof disguise === 'object') disguise.learn({ ...D, away: [...AWAY.values()] });
@@ -56,7 +57,7 @@ function herLacksHtml(name) {
   return herList(name, 'lacks', '沒收到的', '，不含合集、精選和短片', rows) + herList(name, 'soon', '即將發售', '', soon);
 }
 function herSum(name) {
-  const have = herTitles(name).length, lack = herLacks.get(name)?.rows?.length, together = Object.values(D.library_meta || {}).some(t => (t.actresses || []).some(a => a.kanji === name));
+  const have = herTitles(name).length, lack = herLacks.get(name)?.rows?.length, together = Object.values(D.library_meta || {}).some(t => (t.actresses || []).some(a => isHer(a, name)));
   return (have ? `片庫 ${have} 部` : together ? '片庫裡只有合集' : '片庫裡還沒有') + (lack ? `<span> · </span>沒收到 ${lack} 部` : '');
 }
 async function openAway(code, trigger) {  // the list says little about it: the rest comes now
@@ -73,13 +74,13 @@ async function openAway(code, trigger) {  // the list says little about it: the 
 
 // --- the page ---
 const herPicture = t => t.cover ? `<img loading="lazy" class="pl" src="${esc(t.cover)}" data-fallback="${esc(t.thumb)}" alt="">` : t.thumb ? `<img loading="lazy" src="${esc(t.thumb)}" alt="">` : '';
-const herHead = (name, stack) => `<div class="detail-head"><div class="detail-code-group">${detailBack(stack)}<h2 class="her-name" lang="ja">${esc(queryName(name))}</h2></div>` +
+const herHead = (name, stack) => `<div class="detail-head"><div class="detail-code-group">${detailBack(stack)}<h2 class="her-name" lang="ja">${esc(queryName(herShown(name)))}</h2></div>` +
   `<div class="detail-head-actions"><a class="detail-ext" href="${actUrl(name)}" target="_blank" rel="noopener">JavDB</a>` +
   `<button type="button" class="detail-close" data-detail-close="1" aria-label="關閉">✕</button></div></div>`;
 function herHero(name, a) {
-  const reading = [a?.kana, a?.romaji].filter(Boolean).join(' · '), names = name.split(/[（）()]/).slice(1).filter(Boolean).join('・'), traits = (a?.person_tags || []).map(esc).join(' · ');
-  return `<div class="her-hero">${face(name, a?.photo || knownActressPhoto(name))}<div class="her-text"><p class="her-sum" data-her-sum="1">${herSum(name)}</p>` +
-    `${reading ? `<p class="reading">${esc(reading)}</p>` : ''}${names ? `<p class="reading" lang="ja">又名 ${esc(names)}</p>` : ''}${traits ? `<p class="her-kept"><span class="tag-trait">${traits}</span></p>` : ''}</div></div>`;
+  const reading = [a?.kana, a?.romaji].filter(Boolean).join(' · '), names = [...herShown(name).split(/[（）()]/).slice(1), ...(a?.also || []).map(b => b.name)].filter(Boolean).join('・'), traits = (a?.person_tags || []).map(esc).join(' · ');
+  return `<div class="her-hero">${face(herShown(name), a?.photo || knownActressPhoto(name))}<div class="her-text"><p class="her-sum" data-her-sum="1">${herSum(name)}</p>` +
+    `${reading ? `<p class="reading">${esc(reading)}</p>` : ''}${names ? `<p class="reading" lang="ja">又名 ${esc(names)}</p>` : ''}${traits ? `<p class="her-kept"><span class="tag-trait">${traits}</span></p>` : ''}</div></div>${aliasHtml(name, a)}`;
 }
 function herCover(r) {
   const t = libTitle(r);
@@ -98,7 +99,7 @@ function herHave(name, rows) {
 }
 function renderHer(name, stack = [herKey(name)]) {
   const rows = herTitles(name);
-  return `<div class="detail-sheet her-sheet" role="dialog" aria-modal="true" aria-label="${esc(queryName(name))}" tabindex="-1">${herHead(name, stack)}` +
+  return `<div class="detail-sheet her-sheet" role="dialog" aria-modal="true" aria-label="${esc(queryName(herShown(name)))}" tabindex="-1">${herHead(name, stack)}` +
     `<div class="detail-body">${herHero(name, herPerson(name))}${herHave(name, rows)}<div class="her-lacks" data-her-lacks="1">${herLacksHtml(name)}</div></div></div>`;
 }
 

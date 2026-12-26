@@ -104,7 +104,7 @@ function libSidebar(all, inSub) {
     if (a.kana) m.kana.add(a.kana);
   }));
   const owned = libOwned(), groups = Object.keys(owned).sort(libGroupOrder(owned));
-  const known = Object.fromEntries((D.actresses || []).flatMap(a => nameKeys(a.kanji).map(k => [k, a])));
+  const known = Object.fromEntries((D.actresses || []).flatMap(a => herNames(a).flatMap(nameKeys).map(k => [k, a])));
   const splitParts = s => String(s || '').split(/[（）()]/).map(x => x.trim()).filter(Boolean);
   const searchOf = g => {
     if (libGroupRank(g)) return libGroupName(g);
@@ -116,8 +116,7 @@ function libSidebar(all, inSub) {
     if (a) {
       add(a.kanji);
       splitParts(a.kanji).forEach(add);
-      add(a.romaji);
-      add(a.kana);
+      herWords(a).forEach(add);
     }
     if (actMeta[g]) {
       actMeta[g].romaji.forEach(add);
@@ -179,7 +178,7 @@ function libFacetMatch(t) {
   if (![...(state.libExtraActs || [])].every(n => libCastHas(t, n))) return false;
   return [...(state.libTags || [])].every(g => (t.genres || []).includes(g));
 }
-const libCastHas = (t, name) => !t.compilation && (t.actresses || []).some(a => a.kanji === name);  // 合集 have a group of their own
+const libCastHas = (t, name) => !t.compilation && (t.actresses || []).some(a => isHer(a, name));  // 合集 have a group of their own
 // The women he wants to see. The first one stands at the side when her group there holds the very same titles (an FC2 title stands under FC2
 // instead), else all of them are filters: no title of hers is lost on the way here from another page.
 function libPickActs(names) {
@@ -195,7 +194,7 @@ function libClearFilters() {
 function libSearchMatch(r) {
   const t = libTitle(r);
   if (state.libAct && !libGroups(r.code).includes(state.libAct)) return false;
-  const who = (t.actresses || []).map(a => [a.kanji, a.kana, a.romaji, stripLatinDiacritics(a.romaji)].filter(Boolean).join(' ')).join(' ');
+  const who = (t.actresses || []).flatMap(herWords).flatMap(w => [w, stripLatinDiacritics(w)]).join(' ');
   return matchQ(r.code, t.title, t.title_zh, t.maker, t.label, t.series, (t.directors || []).join(' '), who, libGenresSearch(t.genres), (t.own_tags || []).join(' '), r.file);
 }
 const libInSub = () => (D.library || []).filter(r => !state.libSub || libSubOf(r) === state.libSub);

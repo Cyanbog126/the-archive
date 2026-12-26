@@ -164,7 +164,7 @@ function knownActressPhoto(name) {
     _knownActMap = new Map();
     for (const a of D.actresses || []) {
       if (!a.photo) continue;
-      for (const k of nameKeys(a.kanji || '')) if (!_knownActMap.has(k)) _knownActMap.set(k, a.photo);
+      for (const k of herNames(a).flatMap(nameKeys)) if (!_knownActMap.has(k)) _knownActMap.set(k, a.photo);
     }
   }
   for (const k of nameKeys(name)) {

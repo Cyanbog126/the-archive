@@ -68,6 +68,7 @@ odd-storage|奇想倉庫|Odd Storage; sea-breeze|海風選集|Sea Breeze; tin-ro
   const many = v => Array.isArray(v) ? v : [], who = v => many(v).map(a => typeof a === 'string' ? a : a?.kanji || a?.name).filter(Boolean).map(String);
   const key = name => String(name ?? '').toLowerCase().replace(/[ ・·　]/g, '');
   const spellings = name => [name, ...String(name ?? '').split(/[（）()、]/)].map(s => String(s ?? '').trim()).filter(Boolean);
+  const castIn = D => [...many(D.actresses), ...[...many(D.titles), ...Object.values(D.library_meta || {}), ...many(D.away)].flatMap(t => many(t.actresses))].filter(a => a?.kanji);
   const namesIn = D => [...who(D.actresses), ...many(D.titles).flatMap(t => who(t.actresses)), ...Object.values(D.library_meta || {}).flatMap(t => who(t.actresses)), ...many(D.away).flatMap(t => who(t.actresses))];
   function filmsIn(D) {  // code -> { cast, date, giant, maker }
     const films = new Map(), add = (code, cast, t = {}) => {
@@ -88,13 +89,14 @@ odd-storage|奇想倉庫|Odd Storage; sea-breeze|海風選集|Sea Breeze; tin-ro
   let known = null, source = null;
   function learnt() {
     if (known) return known;
-    const D = source || {}, owner = new Map(), films = filmsIn(D);
+    const D = source || {}, owner = new Map(), films = filmsIn(D), cast = castIn(D);
     const claim = (name, whose) => { for (const s of spellings(name)) if (!owner.has(key(s))) owner.set(key(s), whose); };
     const ownerOf = name => spellings(name).map(s => owner.get(key(s))).find(Boolean);
     for (const a of many(D.actresses)) claim(a.kanji, a.kanji);  // a listed name wins
+    for (const a of cast) for (const b of many(a.also)) claim(b.name, ownerOf(a.kanji) || a.kanji);  // the names that are one woman
     const names = namesIn(D);
     for (const n of names) claim(n, ownerOf(n) || n);
-    for (const a of many(D.actresses)) for (const other of [a.romaji, a.kana]) if (other) claim(other, a.kanji);
+    for (const a of many(D.actresses)) for (const other of [a, ...many(a.also)].flatMap(b => [b.romaji, b.kana])) if (other) claim(other, a.kanji);
     const have = {}, count = (codes, much) => { for (const code of codes) for (const n of new Set(many(films.get(code)?.cast).map(ownerOf))) have[n] = (have[n] || 0) + much; };
     count(many(D.library).map(r => r.code), 10000); count([...films.keys()].filter(code => !films.get(code).away), 1);
     const people = [...new Set(owner.values())], place = new Map(people.map((n, i) => [n, i]));
@@ -104,7 +106,7 @@ odd-storage|奇想倉庫|Odd Storage; sea-breeze|海風選集|Sea Breeze; tin-ro
       return [n, { ...base, name: (round ? AGAIN[(round - 1) % AGAIN.length] : '') + base.zh, series: base.en + (round ? ` v${round + 1}` : ''), round }];
     }));
     const parts = { own: recordsIn(D), away: many(D.away) }, records = [...parts.own, ...parts.away], houses = new Map(ranked(parts, t => [t.maker, t.maker, t.label]).map((h, i) => [h, HOUSE[i % HOUSE.length] + KIND[(Math.floor(i / HOUSE.length) + i) % KIND.length]]));
-    known = { D, films, ownerOf, heroes, names, records, parts, houses, numbers: null };
+    known = { D, films, ownerOf, heroes, names, cast, records, parts, houses, numbers: null };
     return known;
   }
   const NOBODY = { id: 'mister-umbrella', zh: '蒙面客', en: 'Stranger', name: '蒙面客', series: 'Stranger', pictures: 4, round: 0 };
@@ -132,12 +134,13 @@ odd-storage|奇想倉庫|Odd Storage; sea-breeze|海風選集|Sea Breeze; tin-ro
 
   // --- what is written on the page -> what stands there instead ---
   function pairs() {
-    const { D, films, names, records: titles, parts, houses } = learnt(), said = new Map(), put = (from, to) => { if (from && !said.has(from)) said.set(from, to); };
+    const { D, films, names, cast, records: titles, parts, houses } = learnt(), said = new Map(), put = (from, to) => { if (from && !said.has(from)) said.set(from, to); };
     for (const code of films.keys()) put(code, issue(code).said);
     for (const t of titles) if (t.code) for (const text of [t.title_zh, t.title]) put(text, story(t.code));
     const people = new Map(), name = (n, now) => { for (const s of spellings(n)) if (/\p{L}/u.test(s) && !people.has(s)) people.set(s, now); };
     for (const n of names) name(n, hero(n).name);
-    for (const a of many(D.actresses)) for (const other of [a.romaji, a.kana]) if (other) name(other, hero(a.kanji).name);
+    for (const a of cast) for (const b of many(a.also)) name(b.name, hero(a.kanji).name);
+    for (const a of many(D.actresses)) for (const other of [a, ...many(a.also)].flatMap(b => [b.romaji, b.kana])) if (other) name(other, hero(a.kanji).name);
     const words = new Map(), numbers = new Map();  // a tag that is a number (69) would be found in every count
     const word = (from, to) => { const into = /^[\d０-９]*$/.test(from || '') ? numbers : words; if (from && !into.has(from)) into.set(from, to); };
     ranked(parts, t => many(t.genres), Object.keys(D.genre_zh || {})).forEach((g, i) => { const now = TROPES[i] || TROPES[i % TROPES.length] + '・貳'; word(g, now); word(D.genre_zh?.[g], now); });

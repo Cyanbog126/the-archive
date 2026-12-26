@@ -15,7 +15,7 @@ def _text(value: str, limit: int) -> str:
     return value.strip()
 
 
-def _person(person: dict, lookup: bool) -> dict:
+def person(person: dict, lookup: bool) -> dict:
     if not isinstance(person, dict) or person.keys() - {"id", "name"}:
         raise ValueError("女優資料有誤")
     name = _text(person.get("name"), 100)
@@ -51,7 +51,7 @@ def checked(changes: dict, *, lookup: bool = True) -> dict:
     if (cast := changes.get("cast")) is not None:
         if not isinstance(cast, list) or len(cast) > 100:
             raise ValueError("女優最多可填 100 位")
-        out["cast"] = [_person(a, lookup) for a in cast]
+        out["cast"] = [person(a, lookup) for a in cast]
     return out
 
 

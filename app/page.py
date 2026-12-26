@@ -11,7 +11,7 @@ from .scan import Film, Stray, rank
 WEB = Path(__file__).resolve().parent / "web"
 HEAD_JS = ("world.js", "comic-art.js", "comic.js", "disguise.js", "outing.js")  # have to run before the first picture is drawn
 STYLES = ("base.css", "library.css", "shelf.css", "detail.css", "copies.css", "same.css", "edits.css", "her.css", "player.css", "analysis.css", "settings.css", "start.css", "links.css", "rename.css", "grow.css", "outing.css")
-MAIN_JS = ("core.js", "catalog.js", "swipe.js", "playback.js", "watch.js", "player.js", "shelf.js", "library.js", "copies.js", "same.js", "edits.js", "detail.js", "jacket.js", "her.js",
+MAIN_JS = ("core.js", "catalog.js", "swipe.js", "playback.js", "watch.js", "player.js", "shelf.js", "library.js", "copies.js", "same.js", "edits.js", "alias.js", "detail.js", "jacket.js", "her.js",
            "overlays.js", "analysis-data.js", "analysis-charts.js", "analysis-events.js", "settings.js", "phones.js", "start.js", "help.js", "links.js", "rename.js", "grow.js", "nav.js", "main.js")
 MANY_ACTRESSES = 5    # such a title is a compilation: it counts for none of them
 MANY_MINUTES = 480
@@ -24,6 +24,7 @@ class _People:
     def __init__(self) -> None:
         self.records: dict[object, dict] = {}
         self.by_key: dict[str, object] = {}
+        self.one: dict[object, dict] = {}  # her id -> the record of the name she is shown under, when the user said that several names are one woman
 
     def add(self, person: dict) -> None:
         if person.get("id") is not None and person["id"] not in self.records:
@@ -42,7 +43,31 @@ class _People:
             self.records[who] = self._record(who, person)
             for key in name_keys(person["name"]):
                 self.by_key.setdefault(key, who)
-        return self.records[who]
+        return self.one.get(who, self.records[who])
+
+    def _of(self, person: dict) -> dict | None:
+        """Her record. Without her number (a source is off, or there was none yet) her name has to mean one woman alone."""
+        if person.get("id") in self.records:
+            return self.records[person["id"]]
+        keys = name_keys(person["name"])
+        found = [r for r in self.records.values() if keys & name_keys(r["kanji"]) and not ("id" in person and type(r["id"]) is int)]
+        exact = [r for r in found if norm(r["kanji"]) == norm(person["name"])]
+        return found[0] if len(found) == 1 else exact[0] if len(exact) == 1 else None
+
+    def join(self, groups: list[list[dict]]) -> None:
+        """After everybody has been found once: a name may belong to a record that only comes with the last film."""
+        for group in groups:
+            found = [self._of(p) for p in group]
+            if not any(found) or any(r and r["id"] in self.one for r in found):
+                continue
+            first = group[0]
+            lead = found[0] or self._record(first.get("id", NOBODY + norm(first["name"])), first)
+            self.records.setdefault(lead["id"], lead)
+            for other in filter(None, found):
+                self.one[other["id"]] = lead
+                for key in ("kana", "romaji", "photo"):
+                    lead[key] = lead[key] or other[key]
+            lead["also"] = [{**{k: r[k] for k in ("kana", "romaji") if r and r[k]}, **({"id": r["id"]} if r and type(r["id"]) is int else {}), **p} for p, r in zip(group[1:], found[1:]) if r is not lead]
 
 
 def _title(code: str, d: dict, people: _People) -> dict:
@@ -88,12 +113,17 @@ def _actresses(titles: list[dict]) -> list[dict]:
     return sorted(found, key=lambda a: (-len(a["codes"]), a["kanji"]))
 
 
-def data(films: list[Film], details: dict[str, dict], strays: list[Stray], about: dict) -> dict:
-    """What the scripts of the page read (window D). about: what the settings page shows."""
+def data(films: list[Film], details: dict[str, dict], strays: list[Stray], about: dict, groups: list[list[dict]] = ()) -> dict:
+    """What the scripts of the page read (window D). about: what the settings page shows. groups: the names that are one woman (aliases.py)."""
     people = _People()
     for film in films:
         for person in details.get(film.code, {}).get("cast") or []:
             people.add(person)
+    if groups:
+        for film in films:
+            for person in details.get(film.code, {}).get("cast") or []:
+                people.find(person)
+        people.join(groups)
     titles = [_title(film.code, details.get(film.code, {}), people) for film in films]
     single = [t for t in titles if not t.get("compilation")]
     page = {
@@ -106,12 +136,27 @@ def data(films: list[Film], details: dict[str, dict], strays: list[Stray], about
     return {**page, "kanji_fold": tags.folds_of(page)}
 
 
-def elsewhere(code: str, details: dict, shown: dict) -> dict:
-    """A film that is not in the library, written like those that are. shown: the data of the page, for the names of the actresses."""
+def _known(shown: dict, more: list[dict], groups: list[list[dict]]) -> _People:
     people = _People()
-    for person in [*({**a, "name": a["kanji"]} for a in shown["actresses"]), *(details.get("cast") or [])]:
+    for person in [*({**a, "name": a["kanji"]} for a in shown["actresses"]), *more]:
         people.add(person)
-    return _title(code, details, people)
+    for person in more:
+        people.find(person)
+    people.join(groups)
+    return people
+
+
+def elsewhere(code: str, details: dict, shown: dict, groups: list[list[dict]] = ()) -> dict:
+    """A film that is not in the library, written like those that are. shown: the data of the page, for the names of the actresses."""
+    return _title(code, details, _known(shown, details.get("cast") or [], groups))
+
+
+def names_of(person: dict, shown: dict, groups: list[list[dict]]) -> list[dict]:
+    """Everybody the user said she is, herself first: {"name", "id"?} each."""
+    her = _known(shown, [person], groups).find(person)
+    if not her.get("also"):
+        return [person]
+    return [{"name": her["kanji"], **({"id": her["id"]} if type(her["id"]) is int else {})}, *her["also"]]
 
 
 def for_phone(shown: dict) -> dict:

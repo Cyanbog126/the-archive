@@ -9,7 +9,7 @@ function editMatches(text, cast) {
   if (!text.trim()) return [];
   const found = [];
   for (const a of D.actresses) {
-    if (!libFilterMatch([a.kanji, a.kana, a.romaji].map(stripLatinDiacritics).join('|'), text)) continue;
+    if (!libFilterMatch(herWords(a).map(stripLatinDiacritics).join('|'), text)) continue;
     if (!cast.some(b => samePerson(b, { id: a.id, name: a.kanji }))) found.push(a);
     if (found.length === 8) break;
   }
@@ -17,7 +17,7 @@ function editMatches(text, cast) {
 }
 // The whole name typed and Enter: the one actress of the library with that name is meant. 新增 always makes a new one.
 function editExact(text, cast) {
-  const same = editMatches(text, cast).filter(a => nkey(a.kanji) === nkey(text));
+  const same = editMatches(text, cast).filter(a => herNames(a).some(n => nkey(n) === nkey(text)));
   return same.length === 1 ? same[0] : undefined;
 }
 function editOptions(text, found) {

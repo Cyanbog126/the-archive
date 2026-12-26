@@ -31,6 +31,7 @@ A single program in Python (3.10+, standard library only) that serves one page t
 | `app/titles.py`, `tags.py`, `people.py` | one answer out of several; tags and names that mean the same |
 | `app/library.py` | the job: scan, look up, build the page |
 | `app/edits.py`, `app/web/edits.js` | Corrections to title, cast and release date (`data/edits.json`), by code and film. `library.py` applies them after caching source answers. Only `desk.py` serves the editor and the original values |
+| `app/aliases.py`, `app/web/alias.js` | Names that are one woman, as the user said (`data/aliases.json`). `page._People.join` puts them together while the page is built, nowhere earlier; whatever looks for a name on the page asks `herNames`, `herWords` or `isHer` in `core.js` |
 | `app/works.py` | what an actress made that is not in the library: puts the editions of a film in the weekly file together, less what is there. `her.js` shows it, `AWAY` holds those titles on the page |
 | `app/measure.py`, `app/copies.py` | a film that is there more than once: size of the picture and length out of the head of the file; which copy has what, and which would do alone. `library.choose` keeps what he picked (`data/copies.json`). It advises, it never deletes |
 | `app/namesakes.py` | a code that belongs to several films: which rows of the weekly file are one film, and which film is here. `library.mean` keeps what the user said (`data/namesakes.json`), `same.js` shows them |
