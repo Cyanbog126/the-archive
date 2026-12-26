@@ -2,7 +2,7 @@
 
 給習慣把片存在硬碟的人。選一個資料夾，它會從檔名認出番號，補上封面、書背、片名、女優和標籤，變成一個可以逛、可以直接播放的片庫。手機也能看。
 
-**[下載 the-archive.zip](../../releases/latest)**（Windows 10 或 11，不用另外裝東西）
+**[下載 the-archive.zip](https://github.com/Cyanbog126/the-archive/releases/latest)**（Windows 10 或 11，不用另外裝東西）
 
 ![書背](../pictures/spines.png)
 
