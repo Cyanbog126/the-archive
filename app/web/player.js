@@ -62,7 +62,7 @@ function loadPlayerPart(p) {
   box.querySelector('[data-player-sub]').innerHTML = [...tracks, PLAYER_NO_SUB].map(([k, , label]) => playerOption(k, label)).join('');
   v.innerHTML = tracks.map(([k, lang, label, folder]) =>
     `<track kind="subtitles" srclang="${esc(lang)}" label="${esc(label)}" src="/${esc(folder)}/${esc(path)}.vtt"${k === playerSub(p) ? ' default' : ''}>`).join('');
-  v.src = `/video/${path}.mp4`;
+  v.src = media[part - 1].stream ? `/stream/${path}/${p.viewer}/list.m3u8` : `/video/${path}.mp4`;
   v.load();
   const hideLoading = watchPlayerLoading(v, box.querySelector('.player-loading'), signal);
   applyPlayerSpeed(p); applyPlayerSub(p);
@@ -130,7 +130,7 @@ function openPlayer(code, media) {
   box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', code + ' 播放');
   box.innerHTML = playerHtml(code, libTitle(r), media, r);
   const v = box.querySelector('video'), part = partToPlay(code, media.length);
-  const p = { box, v, code, media, parts: r.parts, part, sub: 'zh' };
+  const p = { box, v, code, media, parts: r.parts, part, sub: 'zh', viewer: Math.floor(Math.random() * 2 ** 32).toString(16).padStart(8, '0') };
   listenToPlayer(p);
   watchPlayer = setupPlayerWatch(box, v, code, () => p.part, media.length, n => switchPlayerPart(p, n));
   v.addEventListener('ended', () => offerNextPart(p));

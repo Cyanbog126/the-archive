@@ -43,6 +43,7 @@ A single program in Python (3.10+, standard library only) that serves one page t
 | `app/web/world.js`, `comic.js`, `disguise.js`, `outing.js`, `outing.css`, `app/comic/` | 外出模式: the page as an invented collection of comics. world: who and what stands for whom; comic: the pictures (`comic-art.js`: their shapes); disguise: puts both over the finished page and takes them off again; outing: the switch, and the block over a film he left |
 | `docs/subtitles.md`, `subtitles.svg` | how the author makes subtitles, for people who want to build that themselves; the program makes none |
 | `app/interleave.py` | films whose sound lies far from their picture: sent with both side by side, the file stays as it is |
+| `app/stream.py`, `component.py` | An MKV on a phone: FFmpeg repacks it into pieces (HLS), in memory; where each begins comes from `measure.index`. `component.py` fetches FFmpeg when the user presses, one certain build with its checksum; when that build is changed, change `SOURCE`, `SHA256` and `SIZE` together |
 | `app/media.py`, `watch.py`, `qr.py` | films in pieces; what was watched; the code a phone scans |
 | `app/folders.py`, `chooser.py` | choosing a folder: in the window of Windows (`chooser.py`, a process of its own, tests must not start it), and the list in the page for when there is none |
 | `app/web/start.js`, `tools/先看我.txt` | 開始用, the page of the first start: folder, weekly file, phone; the note in the zip that is read before that |

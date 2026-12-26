@@ -42,6 +42,8 @@ def main() -> int:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        door.streams.stop()
     return 0
 
 

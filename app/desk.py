@@ -28,6 +28,8 @@ class Desk(Handler):
     def _get(self) -> None:
         if self.path == "/api/phones":
             return self._json(self.door.status())
+        if self.path == "/api/component":
+            return self._json(self.streams.component.state())
         if self.path == "/api/openlist":
             return self._json(self.downloads.settings())
         if self.path == "/api/rename":
@@ -38,7 +40,19 @@ class Desk(Handler):
         return {**super().acts(), "/api/scan": self._scan, "/api/settings": self.library.change, "/api/folders": self._folders, "/api/folders/ask": lambda wish: folders.choose(), "/api/code": self._code, "/api/open": self._open,
                 "/api/weekly": self._weekly, "/api/phones": self._phones, "/api/openlist": self._openlist, "/api/openlist/folders": self._openlist_folders,
                 "/api/rename": self._rename, "/api/copy": self._copy, "/api/film": self._mean, "/api/edit": self._edit, "/api/alias": self._alias,
-                "/api/update": self._update, "/api/retry": self._retry, "/api/support": lambda wish: {"text": self.library.support()}}
+                "/api/component": self._component, "/api/update": self._update, "/api/retry": self._retry, "/api/support": lambda wish: {"text": self.library.support()}}
+
+    def _component(self, wish: dict) -> dict:
+        """What phones need for MKV: {"act": "fetch"} or "remove"."""
+        act = text_of(wish, "act")
+        if act == "fetch":
+            self.streams.component.fetch()
+        elif act == "remove":
+            self.streams.stop()
+            self.streams.component.remove()
+        else:
+            raise Refused(400, "內容不對")
+        return self.streams.component.state()
 
     def _update(self, wish: dict) -> dict:
         try:
@@ -106,6 +120,7 @@ class Desk(Handler):
     def _rename(self, wish: dict) -> dict:
         """{"act": "do", "ids": [...]} gives the ticked films of the list their new names, "undo" takes the last time back."""
         act, ids = text_of(wish, "act"), wish.get("ids")
+        self.streams.stop()  # Windows renames no file that is being read; a phone goes on by itself
         if act == "undo":
             self.renames.undo()
         elif act == "do" and isinstance(ids, list) and all(isinstance(i, str) for i in ids):
@@ -138,4 +153,4 @@ class Desk(Handler):
 
 def serve(library: Library, watch: Watch, downloads: Downloads, door: Door, port: int) -> Server:
     """port 0: any free one."""
-    return listen("127.0.0.1", port, Desk, library=library, watch=watch, downloads=downloads, door=door, renames=Renames(library))
+    return listen("127.0.0.1", port, Desk, library=library, watch=watch, downloads=downloads, streams=door and door.streams, door=door, renames=Renames(library))

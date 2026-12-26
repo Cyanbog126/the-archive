@@ -5,7 +5,7 @@ import os
 import re
 import sqlite3
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Container
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
@@ -15,6 +15,7 @@ from .diskpaths import disk_path
 from .downloads import Downloads
 from .library import Library, Page
 from .scan import Film
+from .stream import KINDS, Broken, Streams
 from .watch import Watch, valid
 
 MOST_BODY = 1 << 20
@@ -22,6 +23,7 @@ MOST_WORDS = 8192  # letters of anything but a pasted page
 CODE = r"([A-Z0-9][A-Z0-9-]{1,40})"
 PICTURE = re.compile(rf"/picture/{CODE}/(cover|thumb)")
 VIDEO = re.compile(rf"/video/{CODE}/(\d{{1,2}})\.mp4")
+STREAM = re.compile(rf"/stream/{CODE}/(\d{{1,2}})/([0-9a-f]{{8}})/(list\.m3u8|front\.mp4|(\d{{1,5}})\.m4s)")  # stream.py
 COMIC = re.compile(r"/comic/([a-z0-9-]{1,40}\.webp)")  # the drawings of 外出模式 (web/comic.js)
 DRAWINGS = Path(__file__).resolve().parent / "comic"
 SUBTITLE = re.compile(rf"/(subs|jasubs)/{CODE}/(\d{{1,2}})\.vtt")
@@ -45,6 +47,7 @@ class Handler(BaseHTTPRequestHandler):
     library: Library
     watch: Watch
     downloads: Downloads
+    streams: Streams
 
     # --- what is not the same for the computer and a phone ---
     def handle_one_request(self) -> None:
@@ -106,7 +109,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             return self._page()
         if path == "/api/status":
-            return self._json({**self.status(), "links": self.downloads.ready})
+            return self._json({**self.status(), "links": self.downloads.ready, "mkv": self.streams.ready})
         if path == "/api/watch":
             return self._json(self.watch.all())
         if path == "/api/links":
@@ -117,6 +120,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._drawing(DRAWINGS / m[1])
         if m := VIDEO.fullmatch(path):
             return self._video(self._part(m[1], int(m[2])))
+        if m := STREAM.fullmatch(path):
+            return self._stream(self._part(m[1], int(m[2]), KINDS), m[3], m[4], m[5])
         if m := SUBTITLE.fullmatch(path):
             return self._subtitle(self._film(m[2]), m[1], int(m[3]))
         raise Refused(404, "找不到")
@@ -131,9 +136,9 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused(404, "片庫裡沒有這一部")
         return film
 
-    def _part(self, code: str, n: int) -> Path:
+    def _part(self, code: str, n: int, kinds: Container[str] = BROWSER_PLAYS) -> Path:
         files = self._film(code).files
-        if not 1 <= n <= len(files) or Path(files[n - 1].path).suffix.lower() not in BROWSER_PLAYS:
+        if not 1 <= n <= len(files) or Path(files[n - 1].path).suffix.lower() not in kinds:
             raise Refused(404, "沒有這一段")
         return Path(files[n - 1].path)
 
@@ -177,6 +182,19 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:  # the headers are out: a closed player or a disk that went away can only end the stream
             self.close_connection = True
 
+    def _stream(self, path: Path, viewer: str, what: str, n: str | None) -> None:
+        try:
+            reel = self.streams.reel(viewer, path)
+            if what == "list.m3u8":
+                return self._send(200, reel.playlist().encode(), "application/vnd.apple.mpegurl")
+            if n and int(n) >= len(reel.starts):
+                raise Refused(404, "沒有這一段")
+            self._send(200, reel.piece(int(n)) if n else reel.front(), "video/mp4")
+        except ValueError as error:
+            raise Refused(415, str(error)) from error
+        except Broken as error:
+            raise Refused(503, f"FFmpeg 沒有送出影片（{error}）") from error
+
     def write_film(self, piece: bytes) -> None:
         self.wfile.write(piece)
 
@@ -215,7 +233,11 @@ class Handler(BaseHTTPRequestHandler):
         film = self._film(text_of(wish, "code"))
         with open(disk_path(film.files[0].path), "rb") as f:  # a disk that sleeps wakes up now
             f.read(1)
-        return {"parts": [{"n": i, "bytes": file.bytes, "zh": bool(zh), "ja": bool(ja)} for i, (file, zh, ja) in enumerate(zip(film.files, film.subs, film.ja_subs, strict=True), 1)]}
+        mixed = [Path(file.path).suffix.lower() in KINDS for file in film.files]
+        for file, stream in zip(film.files, mixed, strict=True):
+            if stream:
+                self.streams.look(Path(file.path))  # says so now when it will not play
+        return {"parts": [{"n": i, "bytes": file.bytes, "zh": bool(zh), "ja": bool(ja), **({"stream": True} if mixed[i - 1] else {})} for i, (file, zh, ja) in enumerate(zip(film.files, film.subs, film.ja_subs, strict=True), 1)]}
 
     def _watch(self, wish: dict) -> dict:
         film = self._film(text_of(wish, "code"))

@@ -69,7 +69,7 @@ const setPart = (title, note, body) => `<section><div><h3>${title}</h3><p class=
 const sourceHtml = (s, i) => `<li class="source"><label><input type="checkbox" data-source="${esc(s.id)}"${s.on ? ' checked' : ''}><span><b>${esc(s.name)}</b>${s.online ? '<em>要上網</em>' : ''}<small>${esc(s.about)}</small></span></label>
     <span class="source-order"><button class="ctl" type="button" data-source-up="${esc(s.id)}" aria-label="${esc(s.name)}往前"${i ? '' : ' disabled'}>↑</button><button class="ctl" type="button" data-source-down="${esc(s.id)}" aria-label="${esc(s.name)}往後"${i < SOURCES.length - 1 ? '' : ' disabled'}>↓</button></span>${s.id === 'r18' ? `<div class="source-more" data-weekly>${weeklyHtml()}</div>` : ''}</li>`;
 R.settings = () => {
-  askPhones();  // the code on it may have run out meanwhile
+  askPhones(); askMkv();  // the code on it may have run out meanwhile
   askOpenlist();
   const unread = ABOUT.unreadable || [];
   return `<div class="settings set">
@@ -79,7 +79,7 @@ R.settings = () => {
     <button class="primary" type="button" data-scan="1"${FOLDERS.length && !jobRuns() ? '' : ' disabled'}>${ABOUT.scanned ? '重新掃描' : '開始掃描'}</button>
     ${unread.length ? `<details class="fold"><summary>${unread.length} 個地方讀不到</summary><ul class="folders">${unread.map(p => `<li><span>${esc(p)}</span></li>`).join('')}</ul></details>` : ''}`)}
   ${setPart('資料來源', '片名優先選含日文假名的版本，演員和標籤優先用 r18.dev、Jav321，其他欄位依序取用。載入網路圖片時，圖片網站可能知道你看的是哪一部。勾了「要上網」的，會把番號送到那個網站去查。', `<ol class="sources">${SOURCES.map(sourceHtml).join('')}</ol>`)}
-  ${setPart('手機', '掃 QR code 就能在手機上看，不用裝東西。手機上不能改設定。電腦要開著。', `<div data-phones>${phonesHtml()}</div>`)}
+  ${setPart('手機', '掃 QR code 就能在手機上看，不用裝東西。手機上不能改設定。電腦要開著。', `<div data-phones>${phonesHtml()}</div><div class="phone-mkv" data-mkv>${mkvHtml()}</div>`)}
   ${setPart('下載', '選用。接上 <a href="https://github.com/OpenListTeam/OpenList" target="_blank" rel="noreferrer">OpenList</a> 後會多一個「丟連結」分頁：貼上磁力連結，用 PikPak、115、迅雷或 qBittorrent 下載。網盤的帳號密碼都留在 OpenList。',
     `<div data-openlist>${openlistHtml()}</div>`)}
   ${setPart('程式更新', '按下才會連到 GitHub，只查 The ArchiVe 的正式版本。下載後會核對 SHA-256，舊版和資料都會保留。',
@@ -149,7 +149,7 @@ async function askJob() {
   try {
     const r = await fetch('/api/status', { cache: 'no-store' });
     if (r.ok) ({ weekly = weekly, ...job } = await r.json());
-    setLinksOn(!!job.links);
+    setLinksOn(!!job.links); setMkvOn(!!job.mkv);
   } catch (e) { return; }  // the program was closed; the next press says so
   const at = document.querySelector('[data-job]'), scan = document.querySelector('[data-scan]'), file = document.querySelector('[data-weekly]');
   if (at) at.innerHTML = jobHtml();
@@ -236,6 +236,7 @@ function settingsClick(e) {  // -> whether the press was for this page
     || press('openlist-forget', () => { picker = null; openlistAct({ act: 'forget' }); })
     || press('phone-act', d => phoneAct(d.phoneAct))
     || press('phone-forget', d => phoneAct('forget', d.phoneForget))
+    || press('mkv-act', d => mkvAct(d.mkvAct))
     || press('phone-at', d => { phonesAt = d.phoneAt; showPhones(phones); })
     || press('identify', d => nameFile(e.target.closest('.fill'), d.identify))
     || press('skip', d => nameFile(e.target.closest('.fill'), d.skip === 'undo' ? '' : '-'));

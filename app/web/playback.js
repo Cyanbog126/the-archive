@@ -8,9 +8,19 @@ function libGroups(code) {
 }
 // A browser plays MP4. Anything else opens in the player installed on the computer
 const PLAYS = /\.(mp4|m4v)$/i;
+// An MKV on a phone: the computer sends it in pieces when it has FFmpeg (stream.py)
+const STREAMS = /\.mkv$/i, MKV_ON = 'shelf-mkv';
+let mkvOn = false;
+try { mkvOn = !!localStorage.getItem(MKV_ON); } catch (e) {}
+function setMkvOn(on) {
+  if (on === mkvOn) return;
+  mkvOn = on;
+  try { if (on) localStorage.setItem(MKV_ON, '1'); else localStorage.removeItem(MKV_ON); } catch (e) {}
+  if (PHONE && (D.library || []).some(r => STREAMS.test(r.file))) { render(window.scrollY); if (detailState.open) refreshDetail(); }  // other buttons
+}
 const fileKind = name => String(name || '').split('.').pop().toUpperCase();
 function playButton(r, cls) {
-  if (PLAYS.test(r.file)) return `<button class="${cls}" type="button" data-play-lib="${esc(r.code)}" title="在瀏覽器播放">▶︎ 播放</button>`;
+  if (PLAYS.test(r.file) || PHONE && mkvOn && STREAMS.test(r.file)) return `<button class="${cls}" type="button" data-play-lib="${esc(r.code)}" title="在瀏覽器播放">▶︎ 播放</button>`;
   const kind = fileKind(r.file);
   return PHONE ? `<span class="note">${esc(kind)}，手機播不了</span>` : `<button class="${cls}" type="button" data-open-lib="${esc(r.code)}" data-open-file="1" title="瀏覽器播不了 ${esc(kind)}，改用電腦上的播放器打開">▶︎ 用播放器開</button>`;
 }

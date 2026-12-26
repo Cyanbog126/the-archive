@@ -1,7 +1,9 @@
 """How large the picture of a film is, how long it runs and how it is packed, read out of its index: MP4 and MKV. Of other kinds nothing is known.
 It goes from one head to the next and never reads picture or sound, so a film of any size takes a few small reads."""
+import io
 import struct
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
 
@@ -29,6 +31,26 @@ def measure(path: Path) -> dict | None:
         return None
     seconds = round(seconds, 1) if 0 < seconds < MOST_SECONDS else 0  # neither NaN nor infinity passes
     return {"width": width, "height": height, "seconds": seconds, "codec": CODECS.get(codec, "")} if width and height or seconds else None
+
+
+@dataclass(frozen=True)
+class Index:
+    """What has to be known of an MKV to send it in pieces."""
+    seconds: float
+    codec: str               # as measure() says it
+    deep: bool               # H.264 with 10 bits, which no phone plays
+    sound: str               # as the file says it, "" when it is silent
+    keys: tuple[float, ...]  # the moments at which the picture can begin
+
+
+def index(path: Path) -> Index | None:
+    """None when the file does not say all of it. OSError when it cannot be read at all."""
+    path = disk_path(path)
+    with path.open("rb") as f:
+        try:
+            return _mkv_index(f, path.stat().st_size)
+        except (ValueError, KeyError, IndexError, struct.error, OverflowError):
+            return None
 
 
 def _at(f: BinaryIO, place: int, length: int) -> bytes:
@@ -85,12 +107,16 @@ def _mp4(f: BinaryIO, size: int) -> tuple[int, int, float, bytes]:
 
 # --- MKV ---
 SEGMENT, INFO, TRACKS, CLUSTER, TRACK = 0x18538067, 0x1549A966, 0x1654AE6B, 0x1F43B675, 0xAE
+SEEK_HEAD, SEEK, SEEK_ID, SEEK_AT = 0x114D9B74, 0x4DBB, 0x53AB, 0x53AC
+CUES, CUE, CUE_TIME, CUE_PLACES, CUE_TRACK = 0x1C53BB6B, 0xBB, 0xB3, 0xB7, 0xF7
+NUMBER, KIND, PRIVATE = 0xD7, 0x83, 0x63A2
+MOST_CUES, MOST_CUE_BYTES = 200_000, 32 << 20
 SCALE, DURATION, CODEC, VIDEO, WIDTH, HEIGHT = 0x2AD7B1, 0x4489, 0x86, 0xE0, 0xB0, 0xBA
 
 
-def _rows(f: BinaryIO, at: int, end: int) -> Iterator[tuple[int, int, int]]:
+def _rows(f: BinaryIO, at: int, end: int, most: int = MOST_ROWS) -> Iterator[tuple[int, int, int]]:
     """(id, where its contents begin, where it ends)"""
-    for _ in range(MOST_ROWS):
+    for _ in range(most):
         if at + 2 > end:
             return
         head = _at(f, at, 12)
@@ -133,3 +159,52 @@ def _mkv(f: BinaryIO, size: int) -> tuple[int, int, float, bytes]:
                     films.append((int.from_bytes(picture.get(WIDTH, b""), "big"), int.from_bytes(picture.get(HEIGHT, b""), "big"), codec))
     width, height, codec = films[0] if films else (0, 0, b"")
     return width, height, seconds, codec
+
+
+def _number(raw: bytes) -> int:
+    return int.from_bytes(raw, "big")
+
+
+def _mkv_index(f: BinaryIO, size: int) -> Index | None:
+    begin, end = next(((body, stop) for key, body, stop in _rows(f, 0, size) if key == SEGMENT), (size, size))
+    found: dict[int, tuple[int, int]] = {}
+    for key, at, stop in _rows(f, begin, end):
+        if key == CLUSTER:
+            break
+        if key == SEEK_HEAD:  # says where the others lie; the cues mostly come last
+            for name, body, over in _rows(f, at, stop):
+                said = _values(f, body, over) if name == SEEK else {}
+                if SEEK_AT in said and _number(said.get(SEEK_ID, b"")) == CUES:
+                    there = next(_rows(f, begin + _number(said[SEEK_AT]), end), (0, 0, 0))
+                    if there[0] == CUES:
+                        found[CUES] = there[1:]
+        elif key in (INFO, TRACKS, CUES):
+            found[key] = at, stop
+    if CUES not in found:
+        found[CUES] = next(((at, stop) for key, at, stop in _rows(f, begin, end) if key == CUES), (0, 0))
+    said = _values(f, *found[INFO])
+    scale = _number(said[SCALE]) if SCALE in said else 1_000_000
+    picture, sound = None, ""
+    for name, body, stop in _rows(f, *found[TRACKS]):
+        row = _values(f, body, stop) if name == TRACK else {}
+        codec = row.get(CODEC, b"").rstrip(b"\0")
+        if _number(row.get(KIND, b"")) == 1 and not picture and codec not in STILLS:
+            picture = _number(row[NUMBER]), CODECS.get(codec, ""), codec == b"V_MPEG4/ISO/AVC" and row.get(PRIVATE, b"\0\0")[1] >= 110
+        elif _number(row.get(KIND, b"")) == 2 and not sound:
+            sound = codec.decode("ascii", "replace")
+    at, stop = found[CUES]
+    if not picture or not 0 < stop - at <= MOST_CUE_BYTES:
+        return None
+    table, keys = io.BytesIO(_at(f, at, stop - at)), set()
+    for name, body, over in _rows(table, 0, stop - at, MOST_CUES):
+        time, ours = None, False
+        for key, inner, last in _rows(table, body, over) if name == CUE else ():
+            if key == CUE_TIME:
+                time = _number(_at(table, inner, last - inner))
+            elif key == CUE_PLACES:
+                ours = ours or _number(_values(table, inner, last).get(CUE_TRACK, b"")) == picture[0]
+        if ours and time is not None:
+            keys.add(time * scale / 1e9)
+    _, _, seconds, _ = _mkv(f, size)
+    keys = tuple(sorted(key for key in keys if key < seconds))
+    return Index(seconds, picture[1], picture[2], sound, keys) if keys and seconds < MOST_SECONDS else None

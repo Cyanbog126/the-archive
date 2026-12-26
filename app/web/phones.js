@@ -45,3 +45,30 @@ async function phoneAct(act, id = '') {
   if (said) showPhones(said);
   return said;
 }
+// What phones need for MKV: FFmpeg, fetched when he presses (component.py)
+let mkv = null, mkvTimer = null;
+function mkvHtml() {
+  if (!mkv) return '';
+  const { here, own, busy, done, total, said } = mkv, mb = bytes => num(Math.round(bytes / 1e6)), part = 100 * done / total;
+  if (busy) return `<p>${busy === 'fetch' ? `下載中… ${mb(done)} / ${mb(total)} MB` : '核對好了，正在安裝…'}</p><div class="job-bar${busy === 'fetch' ? '' : ' job-busy'}"><span style="width:${part}%"></span></div>`;
+  if (here) return `<span class="note">手機可以播 MKV${own ? '' : '，用的是這台電腦裝的 FFmpeg'}</span>${own ? '<button class="ctl link" type="button" data-mkv-act="remove">移除播放元件</button>' : ''}`;
+  if (!own) return '<span class="note">想在手機上播 MKV，要先在這台電腦安裝 FFmpeg</span>';
+  return `<span class="note">${said ? `<b class="job-error">${esc(said)}</b>。` : ''}手機只能播 MP4。想連 MKV 一起播，要多下載一個免費的程式 FFmpeg，裝好佔約 170 MB</span><button class="ctl link" type="button" data-mkv-act="fetch">下載播放元件（約 ${mb(total)} MB）</button>`;
+}
+function showMkv(said) {
+  mkv = said;
+  setMkvOn(mkv.here);
+  const at = drawPhones('mkv', mkvHtml);
+  clearTimeout(mkvTimer);
+  if (at && mkv.busy) mkvTimer = setTimeout(askMkv, 1000);
+}
+async function askMkv() {
+  try {
+    const r = await fetch('/api/component', { cache: 'no-store' });
+    if (r.ok) showMkv(await r.json());
+  } catch (e) {}  // the program was closed; the next press says so
+}
+async function mkvAct(act) {
+  const said = await send('/api/component', { act });
+  if (said) showMkv(said);
+}

@@ -17,6 +17,7 @@ from .downloads import Downloads
 from .files import load_own, save_json
 from .library import Library, Page
 from .server import ALONE, HTML, Handler, Refused, Server, listen, text_of
+from .stream import Streams
 from .watch import Watch
 
 ADDRESS = "0.0.0.0"  # noqa: S104  every network of this computer. The tests stay on 127.0.0.1
@@ -89,6 +90,7 @@ class Door:
 
     def __init__(self, library: Library, watch: Watch, downloads: Downloads, port: int) -> None:
         self.library, self.watch, self.downloads, self.port = library, watch, downloads, port
+        self.streams = Streams(library.data)
         self.path = library.data / "phones.json"
         kept = load_own(self.path)
         self.wanted, self.phones = kept.get("on") is True, _kept(kept.get("phones"))
@@ -123,7 +125,7 @@ class Door:
             if self.server:
                 return
             try:
-                self.server = listen(ADDRESS, self.port, PhoneHandler, library=self.library, watch=self.watch, downloads=self.downloads, door=self)
+                self.server = listen(ADDRESS, self.port, PhoneHandler, library=self.library, watch=self.watch, downloads=self.downloads, streams=self.streams, door=self)
             except OSError as error:
                 self.error = f"手機連線開不起來，連接埠 {self.port} 可能被別的程式用了（{error}）"
                 return

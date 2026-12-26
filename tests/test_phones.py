@@ -17,7 +17,7 @@ from test_server import OURS, asker, site  # noqa: F401  the fixture
 
 IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15"
 OTHER = "192.168.1.77"  # where another phone would ask from
-DESK_ONLY = ["/api/scan", "/api/settings", "/api/folders", "/api/folders/ask", "/api/code", "/api/open", "/api/weekly", "/api/phones", "/api/openlist", "/api/openlist/folders", "/api/rename", "/api/copy", "/api/film", "/api/edit", "/api/alias", "/api/retry", "/api/support", "/api/update"]
+DESK_ONLY = ["/api/scan", "/api/settings", "/api/folders", "/api/folders/ask", "/api/code", "/api/open", "/api/weekly", "/api/phones", "/api/openlist", "/api/openlist/folders", "/api/rename", "/api/copy", "/api/film", "/api/edit", "/api/alias", "/api/retry", "/api/support", "/api/update", "/api/component"]
 
 
 def connect(site):
@@ -51,7 +51,8 @@ def test_shut_until_the_user_opens_it(site):  # noqa: F811
     assert site.door.server is None and not (site.library.data / "phones.json").exists()
 
 
-def test_a_phone_sees_plays_and_marks(site, phone):  # noqa: F811
+def test_a_phone_sees_plays_and_marks(site, phone, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(site.door.streams.component, "program", lambda: "")
     status, body, headers = phone.get("/")
     assert status == 200 and b"ABC-123" in body and phone.mine["Cookie"] in headers["Set-Cookie"]
     status, body, headers = phone.get("/video/ABC-123/1.mp4", Range="bytes=0-99")
@@ -60,7 +61,7 @@ def test_a_phone_sees_plays_and_marks(site, phone):  # noqa: F811
     assert phone.act("/api/play", {"code": "ABC-123"})[1]["parts"][0]["zh"]
     assert phone.act("/api/watch", {"code": "ABC-123", "action": "part-progress", "pos": 5, "dur": 10, "part": 1, "parts": 2})[0] == 200
     assert json.loads(site("GET", "/api/watch")[1])["ABC-123"]["pos"] == 5  # the computer goes on from there
-    assert json.loads(phone.get("/api/status")[1]) == {"state": "idle", "version": site.library.phone_page().version, "films": 2, "links": False}
+    assert json.loads(phone.get("/api/status")[1]) == {"state": "idle", "version": site.library.phone_page().version, "films": 2, "links": False, "mkv": False}
 
 
 def test_it_is_not_told_where_the_films_lie(site, phone):  # noqa: F811
@@ -92,7 +93,7 @@ def test_a_stranger_sees_only_the_first_page(site, cookie):  # noqa: F811
     status, body, headers = ask("GET", "/", headers=cookie)
     assert status == 200 and "還沒連上" in body.decode() and "Set-Cookie" not in headers
     assert b"ABC-123" not in body and key.encode() not in body and site.disk.root.parent.name.encode() not in body
-    for path in ("/api/status", "/api/watch", "/video/ABC-123/1.mp4", "/picture/ABC-123/cover", "/subs/ABC-123/1.vtt", "/api/phones", "/api/links", "/api/openlist", "/comic/scene-1.webp"):
+    for path in ("/api/status", "/api/watch", "/video/ABC-123/1.mp4", "/stream/ABC-123/1/0123abcd/list.m3u8", "/picture/ABC-123/cover", "/subs/ABC-123/1.vtt", "/api/phones", "/api/links", "/api/openlist", "/comic/scene-1.webp"):
         assert ask("GET", path, headers=cookie)[0] == 403, path
     assert ask("POST", "/api/watch", {"code": "ABC-123", "action": "rating", "value": 5}, {**OURS, **cookie})[0] == 403
     assert not json.loads(site("GET", "/api/watch")[1])
