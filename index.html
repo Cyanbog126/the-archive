@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1013">
+<title>The ArchiVe：硬碟裡的片，排成一面書架</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="description" content="給習慣把片存在硬碟的人。選一個資料夾，它會認出番號，補上封面、書背和片名，手機也能看。">
+<meta property="og:type" content="website"><meta property="og:url" content="https://cyanbog126.github.io/the-archive/"><meta property="og:title" content="The ArchiVe：硬碟裡的片，排成一面書架"><meta property="og:description" content="給習慣把片存在硬碟的人。選一個資料夾，它會認出番號，補上封面、書背和片名，手機也能看。">
+<meta property="og:image" content="https://cyanbog126.github.io/the-archive/card.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+<style>
+:root { color-scheme: dark; --bg: #0f1013; --panel: #191a20; --control: #24262e; --ink: #ececf0; --muted: #a3a6b3; --line: #2a2c34; --accent: #ff5c7a; --on-accent: #1a0b10; --bar: 60px; --pad: max(20px, calc((100vw - max(1180px, min(1560px, 146vh))) / 2));
+  --code: "DIN Condensed", "Bahnschrift Condensed", Bahnschrift, -apple-system, system-ui, sans-serif; --out: cubic-bezier(.2, .8, .2, 1); --both: cubic-bezier(.65, 0, .25, 1); }
+* { box-sizing: border-box; }
+html { background: var(--bg); -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.7 -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; }
+a { color: inherit; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+
+.top { position: fixed; z-index: 9; inset: 0 0 auto; display: flex; align-items: center; gap: 22px; height: var(--bar); padding: 0 var(--pad); background: var(--bg); }
+.brand { position: relative; margin-right: auto; font-weight: 700; font-size: 17px; }
+.brand span { transition: opacity .3s; }
+.brand span + span { position: absolute; left: 0; top: 0; white-space: nowrap; opacity: 0; }
+.outing .brand span { opacity: 0; }
+.outing .brand span + span { opacity: 1; }
+.top a { font-size: 15px; text-decoration: none; padding: 10px 0; }
+.top a:hover { color: var(--accent); }
+.eye { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -4px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); transition: color .3s, background .3s, transform .3s var(--out); }
+.eye svg { width: 22px; height: 22px; }
+.at-6 .eye { color: var(--ink); background: var(--control); transform: scale(1.12); }
+.outing .eye { color: var(--on-accent); background: var(--accent); }
+
+.track { height: calc(100vh + 10 * 62vh); height: calc(100svh + 10 * 62svh); }
+.stage { position: sticky; top: 0; height: 100vh; height: 100svh; min-height: 520px; overflow: hidden; contain: layout paint; }
+.say { position: absolute; z-index: 3; top: calc(var(--bar) + clamp(8px, 4svh, 44px)); left: var(--pad); right: var(--pad); opacity: 0; transform: translateY(14px); transition: opacity .2s, transform .2s; pointer-events: none; }
+.say.on { opacity: 1; transform: none; transition: opacity .45s .12s, transform .6s .12s var(--out); pointer-events: auto; }
+h1, h2 { margin: 0; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; text-wrap: balance; }
+h1 { font-size: clamp(32px, 5.2vw, 64px); }
+h2 { font-size: clamp(27px, 3.5vw, 44px); }
+.say p, .end p { max-width: 46em; margin: 12px 0 0; color: var(--muted); text-wrap: pretty; }
+.get { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 20px; }
+.get a { display: inline-flex; align-items: center; min-height: 48px; font-weight: 600; text-underline-offset: 5px; text-decoration-color: var(--muted); }
+.get a:hover { text-decoration-color: currentColor; }
+.get .main { padding: 0 24px; border-radius: 10px; background: var(--accent); color: var(--on-accent); text-decoration: none; }
+.get .main:hover { background: #ff7a93; }
+
+.scene > * { position: absolute; left: 0; top: 0; }
+.board { height: 4px; background: var(--line); transform-origin: left; transition: transform .7s var(--both), opacity .3s; }
+.book { transition: transform .85s var(--both) var(--wait, 0ms), opacity .35s var(--wait, 0ms); will-change: transform; }
+.book > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.book img { display: block; border-radius: 1px; opacity: 0; transition: opacity .4s calc(var(--wait, 0ms) + 300ms); }
+.book.up img { opacity: 1; }
+.file { overflow: hidden; border-radius: 3px; background: #2d3039; box-shadow: inset 0 0 0 1px #0f1013; writing-mode: vertical-rl; }
+.file span { position: absolute; inset: 0; padding: .75em 0; line-height: var(--w); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: var(--name); white-space: nowrap; transition: opacity .3s var(--wait, 0ms); }
+.file .plan, .file .new { opacity: 0; }
+.file .plan { text-align: right; color: var(--accent); }
+.plans .file .plan { opacity: 1; }
+.plans .file .old { color: var(--muted); }
+.named .file .old { opacity: 0; }
+.named .file .new { opacity: 1; }
+
+.jacket { transform-origin: 0 0; clip-path: inset(0 47.4%); opacity: 0; transition: transform .9s var(--both), clip-path .7s .12s var(--both), opacity .15s .75s; }
+.jacket.on { opacity: 1; transition: transform .9s var(--both), clip-path .7s .12s var(--both), opacity .12s; }
+.jacket.open { clip-path: inset(0 0); }
+.jacket.away { transition-delay: 0s; transition-duration: .3s; }
+.jacket img { display: block; width: 100%; height: 100%; }
+.facts, .halfway, .qr, .phone, .tags { opacity: 0; visibility: hidden; transition: opacity .25s, transform .7s var(--out), visibility 0s .7s; }
+.on:is(.facts, .halfway, .qr, .phone, .tags) { opacity: 1; visibility: visible; transition: opacity .45s var(--late, .45s), transform .8s var(--late, .45s) var(--out), visibility 0s; }
+.tags { color: #6d707d; font-size: clamp(17px, 2.1vw, 26px); font-weight: 600; line-height: 1.75; }
+.tags span { display: block; font-size: 14px; font-weight: 400; color: var(--muted); }
+.tags b { display: block; font-weight: 600; }
+.tags b.is { color: var(--accent); }
+.facts b { display: block; font: 700 clamp(26px, 3vw, 38px)/1.1 var(--code); letter-spacing: .02em; }
+.facts strong { display: block; margin: 6px 0 14px; font-size: 18px; }
+.facts dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 18px; margin: 0; font-size: 15px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; }
+.halfway { font-size: 15px; }
+.halfway i { display: block; height: 5px; margin-bottom: 8px; background: var(--line); }
+.halfway i::before { content: ""; display: block; width: 100%; height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform 1.3s .7s var(--both); }
+.halfway.on i::before { transform: scaleX(var(--seen)); }
+.qr svg { display: block; width: 100%; background: #fff; color: #101014; }
+.qr p + p { display: none; }
+.qr p { margin: 8px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.phone { --late: .1s; overflow: hidden; border: 7px solid #000; border-radius: 34px; background: #000; box-shadow: 0 0 0 1.5px #3b3e49; }
+.phone img { display: block; width: 100%; border-radius: 26px; }
+.card { perspective: 1100px; opacity: 0; transition: opacity .3s, transform .6s var(--out); }
+.card.on { opacity: 1; transition: opacity .4s var(--wait), transform .8s var(--wait) var(--out); }
+.card > div { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .75s var(--wait) var(--both); }
+.card img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 3px; transition: opacity 0s calc(var(--wait) + 375ms); }  /* the pictures change when the card stands on its edge */
+.card img + img { opacity: 0; }
+.card img + img, .outing .card > div { transform: rotateY(180deg); }
+.outing .card img { opacity: 0; }
+.outing .card img + img { opacity: 1; }
+
+/* How far one is: a little shelf with one book for every step. It fills up, and the one that is on now stands out */
+.acts { position: absolute; z-index: 4; inset: auto 0 0; display: flex; gap: clamp(20px, 3.4vw, 52px); padding: 0 var(--pad) max(8px, env(safe-area-inset-bottom)); background: var(--bg); }
+.acts button { display: flex; align-items: flex-end; gap: 3px; height: 54px; padding: 0 0 8px; border: 0; background: none; color: var(--muted); font-size: 15px; line-height: 1.3; }
+.acts i { width: 9px; height: 28px; border-radius: 1px 1px 0 0; background: var(--c); opacity: .2; transform-origin: bottom; transition: transform .45s var(--out), opacity .3s; }
+.acts i.done { opacity: .75; }
+.acts i.now { opacity: 1; transform: translateY(-3px) scaleY(1.3); }
+.acts span { margin-left: 9px; transition: color .3s; }
+.acts button:hover span, .acts [aria-current] span { color: var(--ink); }
+.acts [aria-current] span { font-weight: 600; }
+
+.end { padding: clamp(72px, 14vh, 150px) var(--pad) 56px; border-top: 1px solid var(--line); background: var(--bg); position: relative; z-index: 1; }
+.end h2 { font-size: clamp(30px, 4.4vw, 56px); }
+.end ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 24px 40px; margin: clamp(48px, 9vh, 88px) 0 0; padding: 24px 0 0; border-top: 1px solid var(--line); list-style: none; }
+.end li { color: var(--muted); font-size: 15px; }
+.end li b { display: block; color: var(--ink); font-size: 16px; }
+.end small { display: block; margin-top: 56px; color: var(--muted); font-size: 13px; }
+@media (max-width: 760px) { .top { gap: 16px; } .top .try { display: none; } .say p { font-size: 15px; line-height: 1.6; margin-top: 8px; } .get { margin-top: 14px; } .acts { justify-content: space-between; gap: 0; } .acts button { flex-wrap: wrap; justify-content: center; align-content: flex-end; min-width: 56px; height: 66px; padding-bottom: 4px; } .acts i { height: 22px; } .acts span { flex-basis: 100%; margin: 5px 0 0; font-size: 14px; } .phone { border-width: 5px; border-radius: 24px; } .phone img { border-radius: 19px; } .facts strong { margin: 0 0 6px; } .facts dl { font-size: 14px; line-height: 1.55; gap: 1px 16px; }
+  .qr p { display: none; } .qr p + p { display: block; position: absolute; left: calc(100% + 16px); bottom: 0; width: 170px; margin: 0; font-size: 14px; } }
+@media (max-height: 560px) { :root { --bar: 46px; } .stage { min-height: 0; } h1, h2 { font-size: 24px; } .say:not(:first-of-type) p { display: none; } .say p { margin-top: 4px; } .get { margin-top: 8px; } .say .get a { min-height: 40px; } .acts button { height: 38px; padding-bottom: 4px; font-size: 13px; } .acts i { height: 20px; } .facts strong { margin: 0 0 4px; font-size: 16px; } .facts dl { font-size: 13px; line-height: 1.5; } .tags { font-size: 15px; line-height: 1.5; } }
+@media (prefers-reduced-motion: reduce) { *, *::before { transition-duration: .01ms !important; transition-delay: 0s !important; } }
+.still * { transition: none !important; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span>The ArchiVe</span><span aria-hidden="true">我的書櫃</span></div>
+  <a class="try" href="shelf.html">逛演示片庫</a>
+  <a href="https://github.com/Cyanbog126/the-archive/releases/latest">下載</a>
+  <button class="eye" type="button" aria-pressed="false" aria-label="外出模式" title="外出模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12s3.4-6 9-6 9 6 9 6-3.4 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/><path d="M4 4l16 16"/></svg></button>
+</header>
+<main>
+<div class="track"><section class="stage" aria-label="它會做什麼">
+  <div class="say on"><h1>硬碟裡的片，<wbr>排成一面書架</h1><p>給習慣把片存在硬碟的人。選一個資料夾，剩下的交給它。往下捲，看它怎麼做。</p><div class="get"><a class="main" href="https://github.com/Cyanbog126/the-archive/releases/latest">下載</a><a href="shelf.html">先逛演示片庫</a></div></div>
+  <div class="say"><h2>從檔名認出番號，補上書背</h2><p>封面、片名、女優、片商、發售日和標籤也一起補。掃描只會讀，不搬、不改、不刪你的檔案。</p></div>
+  <div class="say"><h2>想看海，就只留海</h2><p>用標籤、女優或片商篩選，其他的先退開。</p></div>
+  <div class="say"><h2>抽一本，整張封面攤開</h2><p>要看的資料都在旁邊，MP4 直接在網頁裡播放。</p></div>
+  <div class="say"><h2>在電腦看到一半</h2><p>它會記住看到哪裡。手機掃一下電腦上的 QR code 就連上，不用裝 App。</p></div>
+  <div class="say"><h2>換手機接著看</h2><p>從剛才停下的地方繼續。在家連同一個 Wi‑Fi 就可以。</p></div>
+  <div class="say"><h2>出門，旁邊有人</h2><p>右上角這顆是外出模式。</p></div>
+  <div class="say"><h2>按一下，變成漫畫收藏</h2><p>封面、片名、名字和番號全部換掉，再按一次就回來。</p></div>
+  <div class="say"><h2>檔名太亂，也可以改整齊</h2><p>改之前先列出來，每個檔案會變成什麼名字，你看過再決定。</p></div>
+  <div class="say"><h2>按下改名，一次改好</h2><p>只改檔名，資料夾不動。</p></div>
+  <div class="say"><h2>後悔了，按復原</h2><p>每個檔案都變回原本的名字。</p></div>
+  <div class="scene" aria-hidden="true">
+    <div class="board"></div>
+    <div class="jacket"><img src="picture/NAGI-732.webp" alt=""></div>
+    <div class="tags"><span>標籤</span><b>旅行</b><b class=is>海</b><b>都会</b><b>雨</b><b>鉄道</b><b>戀愛</b></div>
+    <div class="facts"><b>NAGI-732</b><strong lang="ja">防波堤まで</strong><dl><dt>女優</dt><dd>風間いろは</dd><dt>片商</dt><dd>ひつじ雲シネマ</dd><dt>發售日</dt><dd>2022-04-18</dd><dt>片長</dt><dd>92 分鐘</dd><dt>標籤</dt><dd>劇情、海、夏、青春</dd></dl></div>
+    <div class="halfway" style="--seen: 0.415"><i></i>看到 38:12</div>
+    <div class="qr"><svg viewBox="-4 -4 37 37"><path fill="currentColor" d="M0 0h7v1h-7zM9 0h1v1h-1zM12 0h2v1h-2zM16 0h5v1h-5zM22 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM11 1h1v1h-1zM15 1h2v1h-2zM18 1h1v1h-1zM22 1h1v1h-1zM28 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM8 2h2v1h-2zM12 2h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM22 2h1v1h-1zM24 2h3v1h-3zM28 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM8 3h1v1h-1zM10 3h1v1h-1zM12 3h4v1h-4zM17 3h1v1h-1zM20 3h1v1h-1zM22 3h1v1h-1zM24 3h3v1h-3zM28 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM8 4h1v1h-1zM10 4h4v1h-4zM16 4h1v1h-1zM19 4h2v1h-2zM22 4h1v1h-1zM24 4h3v1h-3zM28 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h2v1h-2zM15 5h1v1h-1zM20 5h1v1h-1zM22 5h1v1h-1zM28 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM22 6h7v1h-7zM8 7h1v1h-1zM10 7h3v1h-3zM14 7h1v1h-1zM0 8h1v1h-1zM2 8h5v1h-5zM9 8h2v1h-2zM13 8h5v1h-5zM19 8h1v1h-1zM22 8h5v1h-5zM3 9h2v1h-2zM7 9h2v1h-2zM11 9h1v1h-1zM14 9h1v1h-1zM16 9h1v1h-1zM18 9h7v1h-7zM28 9h1v1h-1zM3 10h2v1h-2zM6 10h1v1h-1zM13 10h6v1h-6zM20 10h2v1h-2zM0 11h3v1h-3zM4 11h2v1h-2zM7 11h1v1h-1zM9 11h1v1h-1zM12 11h1v1h-1zM15 11h1v1h-1zM18 11h6v1h-6zM25 11h1v1h-1zM27 11h1v1h-1zM0 12h5v1h-5zM6 12h1v1h-1zM10 12h6v1h-6zM17 12h2v1h-2zM25 12h2v1h-2zM0 13h1v1h-1zM2 13h1v1h-1zM5 13h1v1h-1zM8 13h1v1h-1zM11 13h1v1h-1zM16 13h9v1h-9zM28 13h1v1h-1zM1 14h2v1h-2zM4 14h1v1h-1zM6 14h4v1h-4zM12 14h1v1h-1zM14 14h4v1h-4zM22 14h5v1h-5zM0 15h1v1h-1zM2 15h2v1h-2zM8 15h1v1h-1zM10 15h1v1h-1zM14 15h3v1h-3zM18 15h3v1h-3zM22 15h1v1h-1zM24 15h1v1h-1zM27 15h1v1h-1zM1 16h2v1h-2zM5 16h5v1h-5zM13 16h1v1h-1zM17 16h1v1h-1zM19 16h1v1h-1zM25 16h2v1h-2zM0 17h2v1h-2zM5 17h1v1h-1zM7 17h2v1h-2zM11 17h3v1h-3zM17 17h3v1h-3zM21 17h4v1h-4zM26 17h1v1h-1zM28 17h1v1h-1zM0 18h1v1h-1zM2 18h2v1h-2zM6 18h3v1h-3zM13 18h4v1h-4zM18 18h1v1h-1zM23 18h2v1h-2zM26 18h1v1h-1zM0 19h1v1h-1zM5 19h1v1h-1zM7 19h1v1h-1zM11 19h1v1h-1zM14 19h3v1h-3zM19 19h2v1h-2zM22 19h1v1h-1zM27 19h1v1h-1zM0 20h1v1h-1zM4 20h1v1h-1zM6 20h1v1h-1zM9 20h1v1h-1zM12 20h1v1h-1zM15 20h1v1h-1zM17 20h1v1h-1zM20 20h5v1h-5zM26 20h3v1h-3zM8 21h3v1h-3zM13 21h1v1h-1zM16 21h5v1h-5zM24 21h5v1h-5zM0 22h7v1h-7zM10 22h1v1h-1zM13 22h3v1h-3zM17 22h1v1h-1zM19 22h2v1h-2zM22 22h1v1h-1zM24 22h3v1h-3zM0 23h1v1h-1zM6 23h1v1h-1zM8 23h1v1h-1zM11 23h3v1h-3zM15 23h1v1h-1zM20 23h1v1h-1zM24 23h1v1h-1zM0 24h1v1h-1zM2 24h3v1h-3zM6 24h1v1h-1zM8 24h5v1h-5zM14 24h1v1h-1zM17 24h2v1h-2zM20 24h5v1h-5zM26 24h3v1h-3zM0 25h1v1h-1zM2 25h3v1h-3zM6 25h1v1h-1zM8 25h1v1h-1zM12 25h2v1h-2zM16 25h3v1h-3zM20 25h2v1h-2zM23 25h1v1h-1zM25 25h4v1h-4zM0 26h1v1h-1zM2 26h3v1h-3zM6 26h1v1h-1zM8 26h1v1h-1zM11 26h1v1h-1zM15 26h1v1h-1zM17 26h1v1h-1zM22 26h6v1h-6zM0 27h1v1h-1zM6 27h1v1h-1zM9 27h1v1h-1zM12 27h1v1h-1zM14 27h3v1h-3zM19 27h3v1h-3zM23 27h1v1h-1zM25 27h1v1h-1zM27 27h1v1h-1zM0 28h7v1h-7zM8 28h1v1h-1zM10 28h1v1h-1zM12 28h6v1h-6zM24 28h1v1h-1zM26 28h1v1h-1z"/></svg><p>這個會打開這一頁</p><p>電腦上會出現像這樣的 QR code。</p></div>
+    <div class="phone"><img src="intro/phone.webp" alt=""></div>
+  </div>
+  <nav class="acts" aria-label="跳到"><button type="button" data-step="0"><i data-at="0" style="--c:#5bb5d8"></i><i data-at="1" style="--c:#e0683c"></i><span>認片</span></button><button type="button" data-step="2"><i data-at="2" style="--c:#f6e7a6"></i><i data-at="3" style="--c:#a34b6c"></i><span>逛</span></button><button type="button" data-step="4"><i data-at="4" style="--c:#6f9a66"></i><i data-at="5" style="--c:#3f8597"></i><span>手機</span></button><button type="button" data-step="6"><i data-at="6" style="--c:#f4a95a"></i><i data-at="7" style="--c:#e9b0ba"></i><span>外出</span></button><button type="button" data-step="8"><i data-at="8" style="--c:#a9bd8a"></i><i data-at="9" style="--c:#d4525f"></i><i data-at="10" style="--c:#7fa0dc"></i><span>改名</span></button></nav>
+</section></div>
+<section class="end">
+  <h2>換成你自己的片試試看</h2>
+  <p>Windows 10 或 11。解壓縮後點兩下 start.bat，照畫面選資料夾，不用另外裝東西。</p>
+  <div class="get"><a class="main" href="https://github.com/Cyanbog126/the-archive/releases/latest">下載 the-archive.zip</a><a href="shelf.html">先逛演示片庫</a><a href="https://github.com/Cyanbog126/the-archive">看說明</a></div>
+  <ul>
+    <li><b>檔案留在你的電腦</b>影片不會上傳，手機要掃過 QR code 才進得來。</li>
+    <li><b>只有你按改名才會動到檔名</b>其他時候只讀不寫，改完也能復原。</li>
+    <li><b>免費，原始碼公開</b>MIT 授權，想改的人可以自己改。</li>
+  </ul>
+  <small>這一頁的片名、名字、番號和封面都是編的，畫面來自真的程式。The ArchiVe 不提供影片，也不提供下載來源。</small>
+</section>
+</main>
+<noscript><style>.track { height: auto; } .stage { height: auto; padding: 80px 0 0; } .say { position: static; opacity: 1; transform: none; margin: 0 var(--pad) 40px; } .scene, .acts { display: none; }</style></noscript>
+<script id="intro-data" type="application/json">{"books": [{"code": "NAGI-732", "rank": 0, "shelf": 7, "sea": true, "hero": true, "old": "[HD]nagi-732.mp4", "new": "NAGI-732.mp4"}, {"code": "NIJI-190", "rank": 1, "shelf": 8, "sea": true, "hero": false, "old": "niji-190-C.mp4", "new": "NIJI-190-C.mp4"}, {"code": "FUNE-052", "rank": 2, "shelf": 31, "sea": true, "hero": false, "old": "fune-052.HD.mkv", "new": "FUNE-052.mkv"}, {"code": "KZE-050", "rank": 3, "shelf": 6, "sea": true, "hero": false, "old": "kze-050(1).mkv", "new": "KZE-050.mkv"}, {"code": "HOSHI-186", "rank": 4, "shelf": 37, "sea": true, "hero": false, "old": "HOSHI186 1080p.mp4", "new": "HOSHI-186.mp4"}, {"code": "HSI-735", "rank": 5, "shelf": 0, "sea": false, "hero": false, "old": "hsi735(2).mp4", "new": "HSI-735.mp4"}, {"code": "MORI-596", "rank": 6, "shelf": 33, "sea": false, "hero": false, "old": "mori00596.mp4", "new": "MORI-596.mp4"}, {"code": "TOB-729", "rank": 7, "shelf": 4, "sea": false, "hero": false, "old": "tob_729.avi", "new": "TOB-729.avi"}, {"code": "HAKO-323", "rank": 8, "shelf": 39, "sea": false, "hero": false, "old": "hako323_1080p.mp4", "new": "HAKO-323.mp4"}, {"code": "KZE-734", "rank": 9, "shelf": 43, "sea": false, "hero": false, "old": "KZE-734_FHD.wmv", "new": "KZE-734.wmv"}, {"code": "KZE-458", "rank": 10, "shelf": 1, "sea": false, "hero": false, "old": "[FHD]KZE458.mp4", "new": "KZE-458.mp4"}, {"code": "TOB-597", "rank": 11, "shelf": 25, "sea": false, "hero": false, "old": "[HD]tob-597.mp4", "new": "TOB-597.mp4"}, {"code": "FUNE-868", "rank": 12, "shelf": 18, "sea": false, "hero": false, "old": "fune-868-C.mp4", "new": "FUNE-868-C.mp4"}, {"code": "KAZE-871", "rank": 13, "shelf": 11, "sea": false, "hero": false, "old": "kaze-871.HD.mkv", "new": "KAZE-871.mkv"}, {"code": "HSI-051", "rank": 14, "shelf": 40, "sea": true, "hero": false, "old": "hsi-051(1).mkv", "new": "HSI-051.mkv"}, {"code": "MORI-872", "rank": 15, "shelf": 2, "sea": true, "hero": false, "old": "MORI872 1080p.mp4", "new": "MORI-872.mp4"}, {"code": "NAGI-048", "rank": 16, "shelf": 27, "sea": true, "hero": false, "old": "nagi048(2).mp4", "new": "NAGI-048.mp4"}, {"code": "HOSHI-870", "rank": 17, "shelf": 19, "sea": true, "hero": false, "old": "hoshi00870.mp4", "new": "HOSHI-870.mp4"}, {"code": "KAZE-319", "rank": 18, "shelf": 13, "sea": false, "hero": false, "old": "kaze_319.avi", "new": "KAZE-319.avi"}, {"code": "TSUKI-053", "rank": 19, "shelf": 5, "sea": false, "hero": false, "old": "tsuki053_1080p.mp4", "new": "TSUKI-053.mp4"}, {"code": "HAKO-731", "rank": 20, "shelf": 36, "sea": false, "hero": false, "old": "HAKO-731_FHD.wmv", "new": "HAKO-731.wmv"}, {"code": "KAZE-463", "rank": 21, "shelf": 14, "sea": false, "hero": false, "old": "[FHD]KAZE463.mp4", "new": "KAZE-463.mp4"}, {"code": "HSI-183", "rank": 22, "shelf": 10, "sea": false, "hero": false, "old": "[HD]hsi-183.mp4", "new": "HSI-183.mp4"}, {"code": "NIJI-730", "rank": 23, "shelf": 38, "sea": false, "hero": false, "old": "niji-730-C.mp4", "new": "NIJI-730-C.mp4"}, {"code": "NAGI-180", "rank": 24, "shelf": 3, "sea": false, "hero": false, "old": "nagi-180.HD.mkv", "new": "NAGI-180.mkv"}, {"code": "TOB-045", "rank": 25, "shelf": 16, "sea": false, "hero": false, "old": "tob-045(1).mkv", "new": "TOB-045.mkv"}, {"code": "HAKO-455", "rank": 26, "shelf": 9, "sea": false, "hero": false, "old": "HAKO455 1080p.mp4", "new": "HAKO-455.mp4"}, {"code": "KZE-326", "rank": 27, "shelf": 26, "sea": false, "hero": false, "old": "kze326(2).mp4", "new": "KZE-326.mp4"}, {"code": "ORI-457", "rank": 28, "shelf": 24, "sea": false, "hero": false, "old": "ori00457.mp4", "new": "ORI-457.mp4"}, {"code": "HSI-459", "rank": 29, "shelf": 41, "sea": false, "hero": false, "old": "hsi_459.avi", "new": "HSI-459.avi"}, {"code": "NIJI-598", "rank": 30, "shelf": 23, "sea": false, "hero": false, "old": "niji598_1080p.mp4", "new": "NIJI-598.mp4"}, {"code": "TSUKI-737", "rank": 31, "shelf": 42, "sea": false, "hero": false, "old": "TSUKI-737_FHD.wmv", "new": "TSUKI-737.wmv"}, {"code": "KAZE-043", "rank": 32, "shelf": 21, "sea": false, "hero": false, "old": "[FHD]KAZE043.mp4", "new": "KAZE-043.mp4"}, {"code": "MORI-464", "rank": 33, "shelf": 15, "sea": false, "hero": false, "old": "[HD]mori-464.mp4", "new": "MORI-464.mp4"}, {"code": "KAZE-595", "rank": 34, "shelf": 22, "sea": false, "hero": false, "old": "kaze-595-C.mp4", "new": "KAZE-595-C.mp4"}, {"code": "NIJI-046", "rank": 35, "shelf": 28, "sea": false, "hero": false, "old": "niji-046.HD.mkv", "new": "NIJI-046.mkv"}, {"code": "TSUKI-461", "rank": 36, "shelf": 12, "sea": false, "hero": false, "old": "tsuki-461(1).mkv", "new": "TSUKI-461.mkv"}, {"code": "TSUKI-185", "rank": 37, "shelf": 29, "sea": false, "hero": false, "old": "TSUKI185 1080p.mp4", "new": "TSUKI-185.mp4"}, {"code": "ORI-181", "rank": 38, "shelf": 34, "sea": false, "hero": false, "old": "ori181(2).mp4", "new": "ORI-181.mp4"}, {"code": "HSI-867", "rank": 39, "shelf": 20, "sea": false, "hero": false, "old": "hsi00867.mp4", "new": "HSI-867.mp4"}, {"code": "MORI-188", "rank": 40, "shelf": 32, "sea": false, "hero": false, "old": "mori_188.avi", "new": "MORI-188.avi"}, {"code": "TSUKI-869", "rank": 41, "shelf": 35, "sea": false, "hero": false, "old": "tsuki869_1080p.mp4", "new": "TSUKI-869.mp4"}, {"code": "TOB-321", "rank": 42, "shelf": 17, "sea": false, "hero": false, "old": "TOB-321_FHD.wmv", "new": "TOB-321.wmv"}, {"code": "TSUKI-593", "rank": 43, "shelf": 30, "sea": false, "hero": false, "old": "[FHD]TSUKI593.mp4", "new": "TSUKI-593.mp4"}], "cards": ["NAGI-732", "TSUKI-053", "MORI-464", "HSI-327", "HOSHI-186", "FUNE-052", "HOSHI-318", "HOSHI-870"], "few": 14, "phone": 2.051282051282051}</script>
+<script>
+// The page that shows what the program does while one scrolls. The scroll position only says which step it is; the movement itself is left to CSS, so it stays smooth on a phone.
+(() => {
+  const DATA = JSON.parse(document.getElementById('intro-data').textContent), $ = s => document.querySelector(s), root = document.documentElement;
+  const track = $('.track'), stage = $('.stage'), scene = $('.scene'), says = [...document.querySelectorAll('.say')], acts = [...document.querySelectorAll('.acts button')];
+  const marks = [...document.querySelectorAll('.acts i')], board = $('.board'), jacket = $('.jacket'), facts = $('.facts'), halfway = $('.halfway'), qr = $('.qr'), tags = $('.tags'), phone = $('.phone'), eye = $('.eye');
+  const LAST = says.length - 1, SPINE = 41 / 538, FRONT = 379 / 538;
+  const make = (html, at) => { at.insertAdjacentHTML('beforeend', html); return at.lastElementChild; };
+  const books = DATA.books.map(b => {
+    const el = make(`<div class="book"><div class="file"><span class="old"></span><span class="plan"></span><span class="new"></span></div><img src="intro/s-${b.code}.webp" alt=""></div>`, scene);
+    el.querySelector('.old').textContent = b.old; el.querySelector('.plan').textContent = '→ ' + b.new; el.querySelector('.new').textContent = b.new;
+    return { ...b, el };
+  });
+  const cards = DATA.cards.map(code => make(`<div class="card"><div><img src="intro/c-${code}.webp" alt=""><img src="intro/o-${code}.webp" alt=""></div></div>`, scene));
+  const put = (el, x, y, more = '') => { el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) ${more}`; };
+  const size = (el, w, h) => { el.style.width = `${w.toFixed(1)}px`; if (h) el.style.height = `${h.toFixed(1)}px`; };
+  const chance = i => { const v = Math.sin(i * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
+  let step = -1, W, H, left, wide, small, on, bh, bw, gap;
+
+  // What stays on the stage over several steps keeps its place, however long the words above are
+  const SCENES = [[0], [1, 2], [3], [4, 5], [6, 7], [8, 9, 10]];
+  const room = s => { const top = Math.max(...SCENES.find(own => own.includes(s)).map(i => says[i].offsetTop + says[i].offsetHeight)) + (H < 560 ? 10 : small ? 18 : 30); return { top, high: H - acts[0].offsetHeight - (small || H < 560 ? 18 : 32) - top }; };
+  function measure() {
+    W = stage.clientWidth; H = stage.clientHeight; small = W < 760; left = parseFloat(getComputedStyle(says[0]).left); wide = W - 2 * left;
+    bh = Math.min(room(1).high - 10, small ? 330 : 560); bw = bh * SPINE;
+    const fits = Math.floor((wide + 3) / (bw + 3));
+    on = [...books].sort((a, b) => a.rank - b.rank).slice(0, small ? Math.min(fits, DATA.few) : fits).sort((a, b) => a.shelf - b.shelf);
+    gap = Math.min(5, (wide - on.length * bw) / Math.max(1, on.length - 1));
+    for (const b of books) { size(b.el, bw, bh); b.el.style.setProperty('--w', `${bw}px`); b.el.style.setProperty('--name', `${Math.min(15, bw * .5)}px`); b.el.hidden = !on.includes(b); }
+  }
+  // Lying down a book is a line in a list of files: its middle goes to the middle of the line, turned back by a quarter
+  function lines(s) {
+    const { top, high } = room(s), cols = small ? 1 : wide < 700 ? 2 : 3, most = s ? cols * Math.max(4, Math.floor(high / 19)) : 99, rows = Math.ceil(Math.min(on.length, most) / cols), space = small ? 0 : 26;
+    const scale = Math.min(small ? 1.2 : 1, (wide - space * (cols - 1)) / cols / bh), pitch = Math.min(bw * scale + (s ? 12 : 3), high / rows);
+    return { top, most, cols, rows, scale, pitch, long: bh * scale, across: (wide - space * (cols - 1)) / cols + space };
+  }
+  const lie = (b, x, y, turn, scale) => put(b.el, x - bw / 2, y - bh / 2, `rotate(${turn}deg) scale(${scale.toFixed(3)})`);
+
+  function show(s) {
+    const came = step; step = s;
+    says.forEach((say, i) => say.classList.toggle('on', i === s)); says[0].inert = s > 0;
+    acts.forEach((b, i) => { const to = +(acts[i + 1]?.dataset.step ?? 99); const now = s >= +b.dataset.step && s < to; if (now) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+    marks.forEach((m, i) => { m.classList.toggle('done', i < s); m.classList.toggle('now', i === s); });
+    root.classList.toggle('outing', s === 7); root.classList.toggle('at-6', s === 6); eye.setAttribute('aria-pressed', s === 7);
+    scene.classList.toggle('plans', s === 8); scene.classList.toggle('named', s === 9);
+
+    const flat = s === 0 || s >= 8, shelf = room(1), foot = shelf.top + bh + Math.max(0, shelf.high - bh - 4) / 2, l = flat && lines(s), kept = on.filter(b => b.sea), hero = on.find(b => b.hero);
+    let slot = 0;
+    on.forEach((b, i) => {
+      b.el.style.setProperty('--wait', `${came < 0 ? 0 : flat ? (i % (l.rows || 1)) * 22 : s === 1 ? i * (small ? 34 : 16) : 0}ms`);
+      b.el.classList.toggle('up', s >= 1 && s <= 7);
+      let seen = s <= 1 || flat;
+      if (flat) {
+        if (i >= l.most) seen = false;  // a phone on its side has room for fewer lines
+        const place = s ? i : (i * 11 + 5) % on.length, order = on.length % 11 ? place : i, col = Math.floor(order / l.rows), row = order % l.rows, mess = s ? 0 : 1;
+        lie(b, left + col * l.across + l.long / 2 + mess * (chance(i) - .5) * (small ? 0 : 34), l.top + (row + .5) * l.pitch, -90 + mess * (chance(i + 50) - .5) * (small ? 5 : 7), l.scale);
+      } else if (s >= 2 && b.sea) {
+        const k = slot++; b.x = left + k * (bw + gap + 3); seen = s === 2; put(b.el, b.x, foot - bh);
+      } else put(b.el, left + i * (bw + gap), foot - bh + (s >= 2 ? 40 : 0));
+      if (b === hero && s === 3) { seen = false; }
+      b.el.style.opacity = seen ? 1 : 0;
+    });
+    size(board, wide); put(board, left, foot, `scaleX(${s === 1 ? 1 : s === 2 ? Math.min(1, (kept.length * (bw + gap + 3)) / wide) : 0})`); board.style.opacity = s === 1 || s === 2 ? 1 : 0;
+
+    size(tags, 200); put(tags, left + kept.length * (bw + gap + 3) + (small ? 24 : 56), foot - bh - 4, s === 2 ? '' : 'translateY(16px)'); tags.classList.toggle('on', s === 2);
+
+    if (small) size(facts, wide);
+    // The spine is the middle of the jacket: it opens to both sides from where the book stood
+    const r = room(3), jw = small ? Math.min(wide, (r.high - facts.offsetHeight - 16) * 1200 / 807) : Math.min(wide * .57, r.high * 1200 / 807), jh = jw * 807 / 1200, r4 = room(4);
+    size(jacket, jw, jh);
+    jacket.classList.toggle('on', s >= 3 && s <= 5); jacket.classList.toggle('open', s >= 3); jacket.classList.toggle('away', s >= 6);
+    const aside = small && wide - 216, less = !small ? Math.min(.86, (r4.high - 50) / jh) : s === 5 ? aside / jw : Math.min(1, (r4.high - 190) / jh);
+    if (s < 3) put(jacket, left + kept.indexOf(hero) * (bw + gap + 3) + bw / 2 - jw * bh / jh / 2, foot - bh, `scale(${bh / jh})`);
+    else if (s === 3) put(jacket, left, r.top); else put(jacket, left, r4.top, `scale(${less})`);
+    size(facts, small ? wide : wide - jw - 48); put(facts, small ? left : left + jw + 48, small ? r.top + jh + 16 : r.top); facts.classList.toggle('on', s === 3);
+    size(halfway, jw * less); put(halfway, left, r4.top + jh * less); halfway.classList.toggle('on', s === 4 || s === 5);
+    const spot = small ? left + aside + 16 : left + jw * less + 90, side = small ? 130 : Math.min(wide + left - spot, r4.high - 60, 300), pw = small ? 200 : Math.min(wide + left - spot, Math.max(300, r4.high * .5));
+    size(qr, side); put(qr, small ? left : spot, small ? r4.top + r4.high - side : r4.top, s > 4 ? 'scale(.9)' : ''); qr.classList.toggle('on', s === 4);
+    size(phone, pw, pw * DATA.phone); put(phone, spot, s === 5 ? room(5).top : H); phone.classList.toggle('on', s === 5);
+
+    const c = room(6), cols = small ? 3 : 4, rows = small || c.high > 700 ? 2 : 1, cg = small ? 10 : 20;
+    const cw = Math.min((wide - cg * (cols - 1)) / cols, ((c.high - cg * (rows - 1)) / rows) * FRONT), ch = cw / FRONT;
+    cards.forEach((el, i) => {
+      const here = i < cols * rows, out = s === 6 || s === 7; el.style.setProperty('--wait', `${(i % cols) * 80 + Math.floor(i / cols) * 60}ms`);
+      size(el, cw, ch); put(el, left + (i % cols) * (cw + cg), c.top + Math.floor(i / cols) * (ch + cg) + (out ? 0 : 50)); el.classList.toggle('on', here && out); el.hidden = !here;
+    });
+  }
+  const pace = () => (track.offsetHeight - stage.offsetHeight) / LAST;
+  const now = () => Math.max(0, Math.min(LAST, Math.round((scrollY - track.offsetTop) / pace())));
+  const go = s => scrollTo({ top: track.offsetTop + s * pace(), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  addEventListener('scroll', () => { const s = now(); if (s !== step) show(s); }, { passive: true });
+  let last = '';
+  new ResizeObserver(() => { const is = `${stage.clientWidth}x${stage.clientHeight}`; if (is === last) return; last = is; measure(); step = -1; root.classList.add('still'); show(now()); requestAnimationFrame(() => root.classList.remove('still')); }).observe(stage);
+  acts.forEach(b => b.addEventListener('click', e => go(+(e.target.dataset.at ?? b.dataset.step))));
+  eye.addEventListener('click', () => go(step === 7 ? 6 : 7));
+})();
+</script>
+</body>
+</html>
