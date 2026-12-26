@@ -104,7 +104,7 @@ function libSidebar(all, inSub) {
     if (a.kana) m.kana.add(a.kana);
   }));
   const owned = libOwned(), groups = Object.keys(owned).sort(libGroupOrder(owned));
-  const known = Object.fromEntries((D.actresses || []).flatMap(a => herNames(a).flatMap(nameKeys).map(k => [k, a])));
+  const known = Object.fromEntries([herNames, a => [a.kanji]].flatMap(names => [...(D.actresses || [])].reverse().flatMap(a => names(a).flatMap(nameKeys).map(k => [k, a]))));  // her own name before the former one of another
   const splitParts = s => String(s || '').split(/[（）()]/).map(x => x.trim()).filter(Boolean);
   const searchOf = g => {
     if (libGroupRank(g)) return libGroupName(g);

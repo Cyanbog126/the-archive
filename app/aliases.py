@@ -4,18 +4,26 @@ data/aliases.json keeps {"groups": [[person, ...], ...]}, a person being {"name"
 name that is shown. Only the page is built with it: the sources, the NFO files and the user's corrections stay as they are, so it can be taken back."""
 from . import edits
 from .people import name_keys, norm
+from .sources import r18
 
 BROKEN = "別名紀錄讀不到，請先檢查 data/aliases.json"
 
 
-def same(a: dict, b: dict) -> bool:
-    """Two women may share a name, so numbers decide when both have one."""
-    return a["id"] == b["id"] if "id" in a and "id" in b else norm(a["name"]) == norm(b["name"])
+def _named(a: dict, b: dict) -> bool:
+    """The very entry the page speaks of."""
+    return a.get("id") == b.get("id") and ("id" in a or norm(a["name"]) == norm(b["name"]))
 
 
-def _near(a: dict, b: dict) -> bool:
-    """The page may know her by a longer name than the one he typed, 新名（旧名）, and by a number that came later."""
-    return not ("id" in a and "id" in b) and bool(name_keys(a["name"]) & name_keys(b["name"]))
+def _is(a: dict, b: dict, weekly: bool) -> bool:
+    """One woman, though she may have got a longer name, 新名（旧名）, or a number since. Women share names: one without a number is the one with it only
+    when the weekly file knows nobody else of that name."""
+    if "id" in a and "id" in b:
+        return a["id"] == b["id"]
+    if weekly and ("id" in a or "id" in b):
+        numbered, bare = (a, b) if "id" in a else (b, a)
+        if found := r18.people(bare["name"]):
+            return found == [numbered["id"]]
+    return bool(name_keys(a["name"]) & name_keys(b["name"]))
 
 
 def _groups(saved: dict) -> list[list[dict]]:
@@ -28,31 +36,35 @@ def _groups(saved: dict) -> list[list[dict]]:
         raise ValueError(BROKEN) from None
 
 
-def groups(saved: dict) -> list[list[dict]]:
-    """A damaged list joins nobody, and the page still opens."""
+def groups(saved: dict, weekly: bool = True) -> list[list[dict]]:
+    """A damaged list joins nobody, and the page still opens. "many": several women have that name, so it is nobody with a number."""
     try:
-        return _groups(saved)
+        return [[{**p, "many": True} if weekly and "id" not in p and len(r18.people(p["name"])) > 1 else p for p in g] for g in _groups(saved)]
     except ValueError:
         return []
 
 
-def changed(saved: dict, act: str, who: dict, other: dict) -> dict:
+def changed(saved: dict, act: str, who: dict, other: dict, weekly: bool = True) -> dict:
     """join: other is who as well. part: other is a woman of her own again. lead: other gives the name from now on.
-    who may stand under any of her names. ValueError, and nothing is changed, when that makes no sense."""
+    who may stand under any of her names. weekly: whether the weekly file may be asked. ValueError, and nothing is changed, when that makes no sense."""
     now = _groups(saved)
-    who, other = edits.person(who, lookup=False), edits.person(other, lookup=act == "join")
-    hers = next((g for near in (same, _near) for g in now if any(near(p, who) for p in g)), [who])
+    who, other = edits.person(who, lookup=False), edits.person(other, lookup=weekly and act == "join")
+
+    def of(person: dict) -> list[list[dict]]:  # more than one when names turned out to be the same woman later
+        return [g for g in now if any(_is(p, person, weekly) for p in g)]
+    mine = of(who)
+    hers = [p for g in mine for p in g] or [who]
     if act == "join":
-        if any(same(p, other) for p in hers):
+        if any(_is(p, other, weekly) for p in hers):
             raise ValueError(f"「{other['name']}」已經是她了")
-        theirs = next((g for g in now if any(same(p, other) for p in g)), [other])
-        new = [[*hers, *theirs]]
+        theirs = of(other)
+        new = [[*hers, *([p for g in theirs for p in g] or [other])]]
     elif act in ("part", "lead"):
-        one = [p for p in hers if same(p, other)]
+        one = [p for p in hers if _named(p, other)]
         if not one or len(hers) < 2:
             raise ValueError("這個別名已經不在了，請重新整理")
-        theirs, rest = hers, [p for p in hers if p not in one]
+        theirs, rest = [], [p for p in hers if p not in one]
         new = [[*one, *rest]] if act == "lead" else [rest] if len(rest) > 1 else []
     else:
         raise ValueError("內容不對")
-    return {"groups": [*(g for g in now if g is not hers and g is not theirs), *new]}
+    return {"groups": [*(g for g in now if g not in mine and g not in theirs), *new]}

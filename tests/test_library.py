@@ -187,3 +187,17 @@ def test_upgrading_reads_series_from_an_unchanged_nfo_once(disk, data):
     assert lib._read_nfo(str(path))["series"] == "North"
     lib.facts.save()
     assert lib.facts.get("nfo", str(path), lambda _: pytest.fail("read twice"))["series"] == "North"
+
+
+def test_a_typed_code_of_two_words_keeps_the_nfo_that_says_the_same(disk, data):
+    disk.film("ABC-DE-123.mp4")
+    disk.text("ABC-DE-123.nfo", "<movie><title>森の話</title><num>ABC-DE-123</num></movie>")
+    disk.film("DE-124.mp4")
+    disk.text("DE-124.nfo", "<movie><title>海の話</title><num>ABC-DE-124</num></movie>")
+    library = Library(data)
+    library.change({"folders": [str(disk.root)]})
+    finished(library)
+    library.name_files("ABC-DE-123", film=next(c for c in library.films if c.endswith("123")))
+    library.start()
+    finished(library)
+    assert {t["code"]: t["title"] for t in library._shown["titles"]} == {"ABC-DE-123": "森の話", "DE-124": "海の話"}

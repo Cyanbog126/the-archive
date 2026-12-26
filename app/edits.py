@@ -109,8 +109,8 @@ def apply(source: dict, patch: dict, people: dict) -> dict:
     return result
 
 
-def overlay(details: dict, saved: dict) -> tuple[dict, dict]:
-    """Bind an unnumbered correction as soon as there is a choice, before the user switches films."""
+def overlay(details: dict, saved: dict, weekly: bool = True) -> tuple[dict, dict]:
+    """Bind an unnumbered correction as soon as the film has a number. weekly: whether the weekly file may be asked."""
     visible, bound, patches = details.copy(), saved.copy(), {}
     for code, rows in saved.items():
         if code not in details:
@@ -123,10 +123,10 @@ def overlay(details: dict, saved: dict) -> tuple[dict, dict]:
         if not patch:
             continue
         patches[code] = patch
-        if not which and source.get("same"):
+        if not which and number(source):  # at once: when another film with this code comes later, it is too late to tell whose it was
             bound[code] = {**rows, number(source): rows[which]}
             del bound[code][""]
-    people = r18.actresses({a["id"] for patch in patches.values() for a in patch.get("cast", []) if "id" in a})
+    people = r18.actresses({a["id"] for patch in patches.values() for a in patch.get("cast", []) if "id" in a}) if weekly else {}
     for code, patch in patches.items():
         visible[code] = apply(details[code], patch, people)
     return visible, bound

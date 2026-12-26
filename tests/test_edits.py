@@ -362,3 +362,33 @@ editChange(info, changes, 'title', '雪');
 editChange(info, changes, 'cast', []);
 console.log(JSON.stringify(changes));
 """, demo()) == {"cast": []}
+
+
+def test_an_edit_from_before_the_weekly_file_knew_the_film_stays_with_it(disk, data):
+    weekly_file(data / "r18.sqlite", [])
+    disk.film("ABC-123.mp4")
+    library = look(disk, data)
+    library.edit(CODE, {"title": "藍橋的雨"})
+    replace_weekly(OLD)
+    library.start()
+    finished(library)
+    assert title(library)["title"] == "藍橋的雨" and list(library.edits[CODE]) == [OLD["content_id"]]
+    replace_weekly(OLD, NEW)  # another film with this code, and it stands first
+    library.start()
+    finished(library)
+    assert title(library)["title"] == NEW["title_ja"]
+    library.mean(CODE, OLD["content_id"])
+    assert title(library)["title"] == "藍橋的雨"
+
+
+@needs_node
+def test_the_editor_knows_her_other_names_and_everybody_with_the_whole_name():
+    data = demo()
+    her = data["actresses"][0]
+    her["also"] = [{"name": "別名", "number": 77}]
+    data["actresses"] += [{**her, "id": 1000 + i, "kanji": f"別名{i}", "also": [], "kana": "", "romaji": ""} for i in range(12)]
+    assert run_page("""
+const a = D.actresses[0], free = editMatches('別名', []);
+const change = v => { const c = {}; editChange({edited: [], current: {release: '2020'}}, c, 'release', v); return c; };
+console.log(JSON.stringify([free[0] === a, free.length, editExact('別名', []) === a, editMatches('別名', [{ id: 77, name: '別名' }]).includes(a), !!editExact('別名', [{ id: 77, name: '別名' }]), change(''), change('2020-01-02'), change(null)]));
+""", data) == [True, 8, True, False, False, {}, {"release": "2020-01-02"}, {}]

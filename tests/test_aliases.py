@@ -120,6 +120,107 @@ def test_groups_grow_together_and_the_first_name_stays():
     assert aliases.changed(saved, "part", c, c) == {"groups": [[a, b]]}
 
 
+def twins(disk, data, *codes):
+    """Two women called 森野こずえ, 8 and 9, and 佐藤, 10."""
+    weekly_file(data / "r18.sqlite", [NEW, HERS, {**MISSING, "actresses": "9"}, {**MISSING, "content_id": "coral00005", "dvd_id": "CORAL-005", "title_ja": "海の話", "actresses": "10"}])
+    with sqlite3.connect(r18.path()) as db:
+        db.execute("INSERT INTO actress VALUES (9, '森野こずえ', '', '', NULL), (10, '佐藤', '', '', NULL)")
+    db.close()
+    for code in codes:
+        disk.film(f"{code}.mp4")
+    return look(disk, data)
+
+
+ALL, SATO = ("ABC-123", "DUNE-007", "GROVE-101", "CORAL-005"), {"id": 10, "name": "佐藤"}
+
+
+def groups(library):
+    return sorted(sorted(a["codes"]) for a in library._shown["actresses"])
+
+
+def test_a_typed_name_that_two_have_joins_neither_and_not_her_group(disk, data):
+    library = twins(disk, data, *ALL)
+    library.alias("join", SEVEN, EIGHT)
+    library.alias("join", SATO, {"name": "森野こずえ"})
+    assert groups(library) == [["ABC-123", "DUNE-007"], ["CORAL-005"], ["GROVE-101"]]
+    library.alias("part", SATO, {"name": "森野こずえ"})
+    library.alias("part", SEVEN, EIGHT)
+    library.alias("join", SEVEN, {"name": "森野こずえ"})
+    library.alias("join", EIGHT, SATO)
+    assert groups(library) == [["ABC-123"], ["CORAL-005", "DUNE-007"], ["GROVE-101"]]
+    library.alias("join", SEVEN, EIGHT)  # and the numbered one may still be chosen
+    assert groups(library) == [["ABC-123", "CORAL-005", "DUNE-007"], ["GROVE-101"]]
+
+
+def test_the_only_one_here_with_a_common_name_is_not_taken_for_her(disk, data):
+    library = twins(disk, data, "ABC-123", "GROVE-101")
+    library.alias("join", SEVEN, {"name": "森野こずえ"})
+    assert groups(library) == [["ABC-123"], ["GROVE-101"]] and also(library, SEVEN["name"]) == ["森野こずえ"]
+
+
+def test_two_with_one_name_can_be_joined_with_each_other(disk, data):
+    library = twins(disk, data, *ALL)
+    library.alias("join", EIGHT, {"id": 9, "name": "森野こずえ"})
+    assert groups(library) == [["ABC-123"], ["CORAL-005"], ["DUNE-007", "GROVE-101"]]
+    library.alias("part", EIGHT, {"id": 9, "name": "森野こずえ"})
+    assert len(groups(library)) == 4
+
+
+def grown(disk, data):
+    """Joined by the names of the NFO files; now the weekly file has longer names and numbers."""
+    data.mkdir(parents=True, exist_ok=True)
+    (data / "aliases.json").write_text(json.dumps({"groups": [[{"name": "田中花子"}, {"name": "別名甲"}], [{"id": 10, "name": "佐藤"}, {"name": "別名乙"}]]}), encoding="utf-8")
+    return twins(disk, data, *ALL)
+
+
+def test_nobody_falls_out_when_a_name_has_grown(disk, data):
+    library = grown(disk, data)
+    library.alias("join", SATO, SEVEN)
+    assert also(library, "佐藤") == ["別名乙", "田中花子", "別名甲"] and ["ABC-123", "CORAL-005"] in groups(library)
+    for name in ("別名甲", "田中花子", "別名乙"):
+        library.alias("part", SATO, {"name": name})
+    assert library.aliases == {"groups": []} and len(groups(library)) == 4
+
+
+def test_two_groups_that_turn_out_to_be_one_woman(two, data):
+    (data / "aliases.json").write_text(json.dumps({"groups": [[{"name": "田中花子"}, {"name": "別名甲"}], [{"name": "山田花子"}, EIGHT]]}), encoding="utf-8")
+    library = Library(data)
+    assert women(library) == {SEVEN["name"]: ["ABC-123", "DUNE-007"]} and also(library, SEVEN["name"]) == ["別名甲", EIGHT["name"]]
+    library.alias("part", SEVEN, EIGHT)
+    assert len(women(library)) == 2 and also(library, SEVEN["name"]) == ["別名甲"]
+
+
+def test_a_name_typed_for_one_film_draws_nobody_else_to_it(disk, data):
+    disk.film("ZZZ-999.mp4")
+    disk.text("ZZZ-999.nfo", "<movie><title>x</title><actor><name>森野こずえ</name></actor></movie>")
+    weekly_file(data / "r18.sqlite", [NEW, HERS])
+    for code in ("ABC-123", "DUNE-007"):
+        disk.film(f"{code}.mp4")
+    library = look(disk, data)
+    library.edit("ABC-123", {"cast": [{"name": "森野こずえ", "id": "extra:x"}]})
+    assert {a["id"]: sorted(a["codes"]) for a in library._shown["actresses"]} == {8: ["DUNE-007", "ZZZ-999"], "extra:森野こずえ": ["ABC-123"]}
+
+
+def test_the_weekly_file_is_left_alone_while_it_is_off(two, monkeypatch):
+    two.edit("ABC-123", {"cast": [EIGHT]})
+    two.change({"on": ["nfo"]})
+    two.start()
+    finished(two)
+    for ask in ("people", "actresses"):
+        monkeypatch.setattr(r18, ask, lambda *_: pytest.fail("asked"))
+    two.alias("join", SEVEN, {"name": "霧島泡泡"})
+    two.edit("DUNE-007", {"cast": [{"name": "霧島泡泡"}, EIGHT]})
+    assert two.editing("ABC-123")["current"]["cast"] == [{"name": EIGHT["name"], "id": 8}]
+
+
+def test_names_with_dots_and_former_names_are_found(two):
+    with sqlite3.connect(r18.path()) as db:
+        db.execute("INSERT INTO actress VALUES (11, 'メロディ・雛・マークス', '', '', NULL)")
+    db.close()
+    assert r18.people("メロディ・雛・マークス") == r18.people("メロディ雛マークス") == [11]
+    assert r18.people("新しい名（森野こずえ）") == [8] and r18.people("山田花子（森野こずえ）") == [7]
+
+
 @pytest.mark.parametrize("act, who, other", [("join", SEVEN, SEVEN), ("part", SEVEN, EIGHT), ("lead", SEVEN, EIGHT), ("x", SEVEN, EIGHT), ("join", None, EIGHT), ("join", SEVEN, {"name": " "}), ("join", SEVEN, {"id": True, "name": "x"})])
 def test_nonsense_changes_nothing(two, data, act, who, other):
     with pytest.raises(ValueError):
@@ -175,3 +276,30 @@ def test_no_other_name_shows_while_it_is_on():
 def test_a_phone_sees_the_names_and_no_buttons():
     out = run_page("const h = renderHer(D.actresses[0].kanji); console.log(JSON.stringify([h.includes('露木べつ'), h.includes('her-alias')]));", page.for_phone(joined()))
     assert out == [True, False]
+
+
+@needs_node
+def test_her_page_under_a_name_she_no_longer_leads_with():
+    data = joined()
+    her = data["actresses"][0]["kanji"]
+    for a in [data["actresses"][0], *(a for t in data["titles"] for a in t["actresses"] if a["kanji"] == her)]:
+        a["also"] = [{"name": "露木べつ", "now": "露木べつ（露木まえ）"}]
+    assert run_page("""
+const a = D.actresses[0], old = '露木べつ（露木まえ）', n = herTitles(a.kanji).length, f = anaState();
+herInLibrary(old);
+const only = [state.libAct, ...state.libExtraActs];
+f.actresses.add(old);
+console.log(JSON.stringify([n > 0, herTitles(old).length === n, only.includes(a.kanji) && !only.includes(old), anaIndex().records.filter(r => anaMatchRow(r, f)).length === n, renderHer(old).includes(actUrl(a.kanji))]));
+""", data) == [True] * 5
+
+
+@needs_node
+def test_of_two_with_one_name_the_page_offers_only_each_other():
+    data = demo()
+    a = data["actresses"][0]
+    data["actresses"].insert(1, {**a, "id": 4242, "codes": ["PAIR-001"]})
+    assert run_page("""
+const h = renderHer(D.actresses[0].kanji), sent = [];
+ask = async (path, body) => { sent.push(body); return {}; };
+console.log(JSON.stringify([h.includes('data-alias-act="twin"'), h.includes('alias-name')]));
+""", data) == [True, False]

@@ -29,6 +29,8 @@ class _People:
     def add(self, person: dict) -> None:
         if person.get("id") is not None and person["id"] not in self.records:
             self.records[person["id"]] = self._record(person["id"], person)
+            if type(person["id"]) is not int:
+                return  # a name the user typed for one film: the films of others are not hers
             for key in name_keys(person["name"]) | ({norm(person["romaji"])} if person.get("romaji") else set()):
                 self.by_key.setdefault(key, person["id"])
 
@@ -40,7 +42,7 @@ class _People:
         who = person.get("id") if person.get("id") in self.records else next((self.by_key[k] for k in sorted(name_keys(person["name"])) if k in self.by_key), None)
         if who is None:
             who = NOBODY + norm(person["name"])
-            self.records[who] = self._record(who, person)
+            self.records.setdefault(who, self._record(who, person))
             for key in name_keys(person["name"]):
                 self.by_key.setdefault(key, who)
         return self.one.get(who, self.records[who])
@@ -50,25 +52,39 @@ class _People:
         if person.get("id") in self.records:
             return self.records[person["id"]]
         keys = name_keys(person["name"])
-        found = [r for r in self.records.values() if keys & name_keys(r["kanji"]) and not ("id" in person and type(r["id"]) is int)]
+        found = [r for r in self.records.values() if keys & name_keys(r["kanji"]) and not (type(r["id"]) is int and ("id" in person or person.get("many")))]
         exact = [r for r in found if norm(r["kanji"]) == norm(person["name"])]
-        return found[0] if len(found) == 1 else exact[0] if len(exact) == 1 else None
+        return found[0] if len(found) == 1 else exact[0] if len(exact) == 1 else self.records.get(NOBODY + norm(person["name"]))
 
     def join(self, groups: list[list[dict]]) -> None:
         """After everybody has been found once: a name may belong to a record that only comes with the last film."""
-        for group in groups:
-            found = [self._of(p) for p in group]
-            if not any(found) or any(r and r["id"] in self.one for r in found):
+        women: list[list[tuple[dict, dict | None]]] = []
+        for group in groups:  # two of them may turn out to be about one woman, when a source knows more than it did
+            rows = [(p, self._of(p)) for p in group]
+            same = [w for w in women if any(r is not None and r is mine for _, r in w for _, mine in rows)]
+            women = [w for w in women if w not in same] + [[row for w in (*same, rows) for row in w]]
+        for rows in women:
+            if not any(r for _, r in rows):
                 continue
-            first = group[0]
-            lead = found[0] or self._record(first.get("id", NOBODY + norm(first["name"])), first)
-            self.records.setdefault(lead["id"], lead)
-            for other in filter(None, found):
-                self.one[other["id"]] = lead
-                for key in ("kana", "romaji", "photo"):
-                    lead[key] = lead[key] or other[key]
-            lead["also"] = [{**{k: r[k] for k in ("kana", "romaji") if r and r[k]}, **({"id": r["id"]} if r and type(r["id"]) is int else {}), **p} for p, r in zip(group[1:], found[1:]) if r is not lead]
-
+            first, lead = rows[0]
+            lead = lead or self.records.setdefault(first.get("id", NOBODY + norm(first["name"])), self._record(first.get("id", NOBODY + norm(first["name"])), first))
+            also, seen = [], [lead]
+            for person, other in rows[1:]:
+                if any(other is r for r in seen):
+                    continue
+                name = {"name": person["name"], **({"id": person["id"]} if "id" in person else {})}
+                if other:
+                    seen.append(other)
+                    self.one[other["id"]] = lead
+                    for key in ("kana", "romaji", "photo"):
+                        lead[key] = lead[key] or other[key]
+                    name |= {key: other[key] for key in ("kana", "romaji") if other[key]}
+                    if other["kanji"] != name["name"]:
+                        name["now"] = other["kanji"]  # how the sources write her today
+                    if type(other["id"]) is int:
+                        name["number"] = other["id"]
+                also.append(name)
+            lead["also"] = also
 
 def _title(code: str, d: dict, people: _People) -> dict:
     cast = list({a["id"]: a for a in map(people.find, d.get("cast") or [])}.values())
@@ -156,7 +172,7 @@ def names_of(person: dict, shown: dict, groups: list[list[dict]]) -> list[dict]:
     her = _known(shown, [person], groups).find(person)
     if not her.get("also"):
         return [person]
-    return [{"name": her["kanji"], **({"id": her["id"]} if type(her["id"]) is int else {})}, *her["also"]]
+    return [{"name": her["kanji"], **({"id": her["id"]} if type(her["id"]) is int else {})}, *({"name": b["name"], **({"id": n} if (n := b.get("number", b.get("id"))) else {})} for b in her["also"])]
 
 
 def for_phone(shown: dict) -> dict:

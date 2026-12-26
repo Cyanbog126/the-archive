@@ -25,7 +25,7 @@ const actUrl = n => 'https://javdb.com/search?q=' + encodeURIComponent(queryName
 const nkey = s => String(s || '').toLowerCase().replace(/[ ・·　]/g, '');
 const nameKeys = n => [nkey(n), ...String(n || '').split(/[（）()]/).map(nkey)].filter(Boolean);
 // Every name she goes by, with the ones the user put together (app/aliases.py), and all of it with the readings, for searching
-const herNames = a => [a.kanji, ...(a.also || []).map(b => b.name)].filter(Boolean);
+const herNames = a => [a.kanji, ...(a.also || []).flatMap(b => [b.name, b.now])].filter(Boolean);
 const herWords = a => [...herNames(a), ...[a, ...(a.also || [])].flatMap(b => [b.kana, b.romaji])].filter(Boolean);
 const isHer = (a, name) => herNames(a).includes(name);
 const queryName = n => String(n).split(/[（(]/)[0].trim() || String(n).trim();

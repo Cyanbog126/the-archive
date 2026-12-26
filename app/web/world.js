@@ -93,7 +93,7 @@ odd-storage|奇想倉庫|Odd Storage; sea-breeze|海風選集|Sea Breeze; tin-ro
     const claim = (name, whose) => { for (const s of spellings(name)) if (!owner.has(key(s))) owner.set(key(s), whose); };
     const ownerOf = name => spellings(name).map(s => owner.get(key(s))).find(Boolean);
     for (const a of many(D.actresses)) claim(a.kanji, a.kanji);  // a listed name wins
-    for (const a of cast) for (const b of many(a.also)) claim(b.name, ownerOf(a.kanji) || a.kanji);  // the names that are one woman
+    for (const a of cast) for (const b of many(a.also)) for (const n of [b.name, b.now]) if (n) claim(n, ownerOf(a.kanji) || a.kanji);  // the names that are one woman
     const names = namesIn(D);
     for (const n of names) claim(n, ownerOf(n) || n);
     for (const a of many(D.actresses)) for (const other of [a, ...many(a.also)].flatMap(b => [b.romaji, b.kana])) if (other) claim(other, a.kanji);
@@ -139,7 +139,7 @@ odd-storage|奇想倉庫|Odd Storage; sea-breeze|海風選集|Sea Breeze; tin-ro
     for (const t of titles) if (t.code) for (const text of [t.title_zh, t.title]) put(text, story(t.code));
     const people = new Map(), name = (n, now) => { for (const s of spellings(n)) if (/\p{L}/u.test(s) && !people.has(s)) people.set(s, now); };
     for (const n of names) name(n, hero(n).name);
-    for (const a of cast) for (const b of many(a.also)) name(b.name, hero(a.kanji).name);
+    for (const a of cast) for (const b of many(a.also)) for (const n of [b.name, b.now]) if (n) name(n, hero(a.kanji).name);
     for (const a of many(D.actresses)) for (const other of [a, ...many(a.also)].flatMap(b => [b.romaji, b.kana])) if (other) name(other, hero(a.kanji).name);
     const words = new Map(), numbers = new Map();  // a tag that is a number (69) would be found in every count
     const word = (from, to) => { const into = /^[\d０-９]*$/.test(from || '') ? numbers : words; if (from && !into.has(from)) into.set(from, to); };

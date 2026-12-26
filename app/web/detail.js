@@ -275,7 +275,7 @@ function renderDetailSheet(code, sourceTab = 'library', stack = [code], draw = f
   }
   if (t.series) {
     // Many series have one film here: a press would lead to nothing but the film he is looking at
-    const held = (D.library || []).filter(r => byCode[r.code]?.series === t.series), others = held.some(r => r.code !== code);
+    const held = (D.library || []).filter(r => libTitle(r).series === t.series), others = held.some(r => r.code !== code);
     rows.push(`<dt class="made-by">系列</dt><dd class="made-by">${others
       ? `<button type="button" class="detail-facet${f.series === t.series ? ' on' : ''}" data-detail-facet="series" data-detail-val="${esc(t.series)}" title="篩選系列：${esc(t.series)}">${esc(t.series)}</button><span class="detail-held">${held.length} 部</span>`
       : `<span class="detail-series">${esc(t.series)}</span>`}</dd>`);

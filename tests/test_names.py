@@ -2,7 +2,7 @@ from pathlib import PurePosixPath
 
 import pytest
 
-from app.names import named, read, read_path, tidy
+from app.names import named, read, read_path, tidy, typed
 
 SURE = {
     "ABC-123": "ABC-123", "abc-123": "ABC-123", "ABC-12": "ABC-012", "SERO-0011": "SERO-0011", "T28-567": "T28-567", "S1-123": "S1-123",
@@ -86,7 +86,6 @@ def test_a_code_somebody_typed_and_what_the_name_says_besides():
 
 @pytest.mark.parametrize("text", ["XXX-AV-22802", "xxx_av_22802", "xxx av 22802"])
 def test_a_compound_code_keeps_its_prefix_even_when_only_the_shorter_one_is_known(text):
-    from app.names import typed
 
     result = read(text + "-CD2", known={"AV-22802"}.__contains__)
     assert (result.code, result.sure, result.part) == ("XXX-AV-22802", True, 2)
@@ -107,10 +106,22 @@ def test_the_same_digits_can_still_belong_to_another_label():
     ("abp00123", "ABP-123"), ("ABC-123-C", "ABC-123"), ("FHD-ABC-123", "ABC-123"), ("fc2-ppv-1234567", "FC2-PPV-1234567"), ("heyzo-hd-1234", "HEYZO-1234"),
     ("tokyo-hot-123", "TOKYO-HOT-0123"), ("mkd-s85", "MKD-S85"), ("PT-71", "PT-71"), ("holiday", "")])
 def test_a_typed_code_with_two_words_stays_whole(said, code):
-    from app.names import typed
 
     assert typed(said) == code
 
 
 def test_in_the_name_of_a_file_the_first_word_may_be_anything():
     assert read("holiday-ABC-123").code == "ABC-123"
+
+
+@pytest.mark.parametrize("text, code", [
+    ("XXX-AV-1080p ABC-123", "ABC-123"), ("[XXX AV] 1080p ABC-123", "ABC-123"), ("[XXX-AV] 2024 ABC-123", "ABC-123"), ("XXX_AV_2024_ABC-123", "ABC-123"),
+    ("[XXX-AV] 010120-001", "CARIB-010120-001"), ("[XXX-AV] 22802", "XXX-AV-22802"), ("XXX-AV-22802-480p", "XXX-AV-22802"), ("XXX-AV-22802-02", "XXX-AV-22802"),
+])
+def test_where_a_file_is_from_is_not_its_code(text, code):
+    assert read(text).code == code
+
+
+def test_a_typed_code_with_spaces_and_one_that_is_too_long():
+    assert typed("abc de 123") == "ABC-DE-123" and typed("xxx av 123") == "XXX-AV-123" and typed("abc 123") == "ABC-123"
+    assert typed("A" * 20 + "-" + "B" * 20 + "-123") == ""

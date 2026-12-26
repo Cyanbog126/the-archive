@@ -154,7 +154,7 @@ function setupPlayerWatch(box, v, code, partNumber, parts, switchPart) {
     const { pos, dur, part = 1 } = WATCH[code] || {};
     // The legacy URL used the largest file, which may have been a later part.
     if (partNumber() === part && (!multipart || Math.abs(dur - v.duration) < 1) &&
-        pos >= 30 && pos < dur - (part < parts ? PART_OVER_S : 60) && pos < v.duration) {
+        pos >= 30 && pos < (part < parts ? dur - PART_OVER_S : multipart ? Math.max(dur - 60, dur * .9) : dur - 60) && pos < v.duration) {
       v.currentTime = pos;
       if (v.duration === dur) lastProgress = `${part}/${pos}/${dur}`;  // the restored position was already saved
       resume.querySelector('span').textContent = `從 ${watchTime(pos)} 接著播`;

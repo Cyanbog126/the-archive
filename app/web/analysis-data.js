@@ -119,7 +119,7 @@ function anaMatchRow(rec, f, opts = {}) {
   if (f.series && rec.t.series !== f.series) return false;
   if (f.director && !rec.directorSet.has(f.director)) return false;
   if (f.actresses?.size) {
-    for (const a of f.actresses) if (!rec.actressSet.has(a)) return false;
+    for (const a of f.actresses) if (!rec.actressSet.has(a) && !(rec.t.actresses || []).some(b => isHer(b, a))) return false;
   }
   if (f.tags?.size) {
     for (const g of f.tags) if (!rec.genreSet.has(g)) return false;

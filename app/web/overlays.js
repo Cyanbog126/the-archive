@@ -257,7 +257,7 @@ function closeLightbox(opts = {}) {
 function handleOverlayPopstate(e) {
   if (unwindPending > 0) { unwindPending--; return; }
   const st = e?.state;
-  if (editor?.box.open) { editor.back(); return; }
+  if (editor?.box.open && (editor.back() || st?.overlay)) return;  // two steps back at once: what lies under it goes too
   if (st?.overlay === 'edit') { history.back(); return; }
   closePlayer({ popHistory: false });
   if (st?.player) { history.back(); return; }  // forwards to a film that was closed: it does not start by itself

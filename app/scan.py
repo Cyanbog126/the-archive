@@ -17,7 +17,7 @@ from pathlib import Path, PurePath
 from . import nfo, pictures, subtitles
 from .diskpaths import disk_path
 from .measure import measure as measure_file
-from .names import BURNED_WORDS, LTX, RESTORED, Name, named, read, read_path, tidy
+from .names import BURNED_WORDS, LTX, RESTORED, Name, named, noted, read, read_path, tidy
 
 VIDEOS = frozenset(".mp4 .m4v .mkv .avi .wmv .mov .ts .m2ts .mpg .mpeg .webm .flv .rmvb .rm .vob .iso .asf .f4v .3gp .divx".split())
 PLAYABLE = frozenset((".mp4", ".m4v"))  # by every browser, also on a phone
@@ -389,13 +389,14 @@ def scan(roots: list[str], *, known: Callable[[str], bool] | None = None, said: 
                     continue
                 name = named(code, path) if code else read_path(folder.inside / path.name, known)
                 beside = _nfo_beside(folder, path.stem, name.code if name else path.stem)
-                noted = read(note(beside).get("code") or "")
-                if noted and (not name or not name.sure):
-                    name = named(noted.code, path, last=False)
+                says = note(beside).get("code") or ""
+                told = noted(says)
+                if told and (not name or not name.sure):
+                    name = named(told.code, path, last=False)
                 if name and name.sure:
-                    mismatch = bool(noted and _alike(noted.code) != _alike(name.code))
+                    mismatch = bool(told and _alike(name.code) not in (_alike(told.code), _alike(read(says).code)))
                     if mismatch and not code:
-                        report.strays.append(Stray(file, name.code, noted.code))
+                        report.strays.append(Stray(file, name.code, told.code))
                         codes_in[folder.path].add(file.path)
                         continue
                     by_code[name.code].append(_Found(file, name, folder, "" if mismatch else beside, mismatch))

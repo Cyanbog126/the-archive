@@ -12,6 +12,7 @@ const herKey = name => HER_KEY + herShown(name);
 const herKnown = name => !!herListed(name) || [...Object.values(D.library_meta || {}), ...AWAY.values()].some(t => (t.actresses || []).some(a => isHer(a, name)));
 // The newest first; without a date it comes last. 合集 do not count, as in 片庫.
 function herTitles(name) {
+  name = herShown(name);
   const when = r => String(libTitle(r).release || '');
   return (D.library || []).filter(r => libCastHas(libTitle(r), name)).sort((x, y) => when(y).localeCompare(when(x)) || x.code.localeCompare(y.code));
 }
@@ -57,7 +58,7 @@ function herLacksHtml(name) {
   return herList(name, 'lacks', '沒收到的', '，不含合集、精選和短片', rows) + herList(name, 'soon', '即將發售', '', soon);
 }
 function herSum(name) {
-  const have = herTitles(name).length, lack = herLacks.get(name)?.rows?.length, together = Object.values(D.library_meta || {}).some(t => (t.actresses || []).some(a => isHer(a, name)));
+  const shown = herShown(name), have = herTitles(name).length, lack = herLacks.get(name)?.rows?.length, together = Object.values(D.library_meta || {}).some(t => (t.actresses || []).some(a => isHer(a, shown)));
   return (have ? `片庫 ${have} 部` : together ? '片庫裡只有合集' : '片庫裡還沒有') + (lack ? `<span> · </span>沒收到 ${lack} 部` : '');
 }
 async function openAway(code, trigger) {  // the list says little about it: the rest comes now
@@ -75,12 +76,13 @@ async function openAway(code, trigger) {  // the list says little about it: the 
 // --- the page ---
 const herPicture = t => t.cover ? `<img loading="lazy" class="pl" src="${esc(t.cover)}" data-fallback="${esc(t.thumb)}" alt="">` : t.thumb ? `<img loading="lazy" src="${esc(t.thumb)}" alt="">` : '';
 const herHead = (name, stack) => `<div class="detail-head"><div class="detail-code-group">${detailBack(stack)}<h2 class="her-name" lang="ja">${esc(queryName(herShown(name)))}</h2></div>` +
-  `<div class="detail-head-actions"><a class="detail-ext" href="${actUrl(name)}" target="_blank" rel="noopener">JavDB</a>` +
+  `<div class="detail-head-actions"><a class="detail-ext" href="${actUrl(herShown(name))}" target="_blank" rel="noopener">JavDB</a>` +
   `<button type="button" class="detail-close" data-detail-close="1" aria-label="關閉">✕</button></div></div>`;
 function herHero(name, a) {
-  const reading = [a?.kana, a?.romaji].filter(Boolean).join(' · '), names = [...herShown(name).split(/[（）()]/).slice(1), ...(a?.also || []).map(b => b.name)].filter(Boolean).join('・'), traits = (a?.person_tags || []).map(esc).join(' · ');
+  const reading = [a?.kana, a?.romaji].filter(Boolean).join(' · '), names = [...herShown(name).split(/[（）()]/).slice(1), ...(a?.also || []).map(b => b.now || b.name)].filter(n => n && nkey(n) !== nkey(herShown(name)));
+  const traits = (a?.person_tags || []).map(esc).join(' · ');
   return `<div class="her-hero">${face(herShown(name), a?.photo || knownActressPhoto(name))}<div class="her-text"><p class="her-sum" data-her-sum="1">${herSum(name)}</p>` +
-    `${reading ? `<p class="reading">${esc(reading)}</p>` : ''}${names ? `<p class="reading" lang="ja">又名 ${esc(names)}</p>` : ''}${traits ? `<p class="her-kept"><span class="tag-trait">${traits}</span></p>` : ''}</div></div>${aliasHtml(name, a)}`;
+    `${reading ? `<p class="reading">${esc(reading)}</p>` : ''}${names.length ? `<p class="reading" lang="ja">又名 ${esc([...new Set(names)].join('・'))}</p>` : ''}${traits ? `<p class="her-kept"><span class="tag-trait">${traits}</span></p>` : ''}</div></div>${aliasHtml(name, a)}`;
 }
 function herCover(r) {
   const t = libTitle(r);
@@ -114,7 +116,7 @@ function herMore(name, key) {
 function herInLibrary(name) {  // all other filters come off, so he finds as many as her page says
   clearSearch();
   libClearFilters();
-  libPickActs([name]);
+  libPickActs([herShown(name)]);
   delete pageScroll.library;
   openTab('library');
 }

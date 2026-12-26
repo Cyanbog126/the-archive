@@ -194,12 +194,18 @@ def actresses(ids: set[int]) -> dict[int, dict]:
 
 
 def people(name: str) -> list[int]:
-    """The actresses with this name, or with it as a part of 新名（旧名）."""
+    """The actresses with this name, or with it as a part of 新名（旧名）. The present name counts first, a former one only when nobody has that."""
     if not norm(name) or not path().exists():
         return []
+    plain = "lower(name_kanji)"
+    for mark in " ・·　":  # as people.norm
+        plain = f"replace({plain}, '{mark}', '')"
     with _open() as db:
-        rows = db.execute("SELECT id, name_kanji FROM actress WHERE instr(replace(replace(lower(name_kanji), ' ', ''), '　', ''), ?)", (norm(query_name(name)),)).fetchall()
-    return [row["id"] for row in rows if name_keys(name) & name_keys(row["name_kanji"])]
+        for key in dict.fromkeys((norm(query_name(name)), *sorted(name_keys(name)))):
+            rows = db.execute(f"SELECT id, name_kanji FROM actress WHERE instr({plain}, ?)", (key,)).fetchall()
+            if found := [row["id"] for row in rows if name_keys(name) & name_keys(row["name_kanji"])]:
+                return found
+    return []
 
 
 def films_with(who: int) -> list[dict]:

@@ -24,8 +24,7 @@ NO_LABEL = frozenset(
     "THE AND NEW OLD SITE COPY FINAL RTX GTX USB ISO COVID".split())
 MONTHS = frozenset("JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split())  # JUL-123 is a film, JUL-2024 a date
 
-COMPOUND = re.compile(r"(?<![A-Za-z0-9])XXX[-_ ]+AV[-_ ]+([0-9]{4,6})(?![0-9])", re.I)
-TYPED = re.compile(r"([A-Z][A-Z0-9]*)[-_]([A-Z][A-Z0-9]*)[-_]([0-9]{2,6})")  # two words in front of the number
+TYPED = re.compile(r"([A-Z][A-Z0-9]*)[-_ ]([A-Z][A-Z0-9]*)[-_ ]([0-9]{2,6})")  # two words in front of the number
 KNOWN = (  # numberings of their own: they say who they are
     (re.compile(r"(?<![A-Za-z])FC2[\s_-]*(?:PPV)?[\s_-]*(\d{5,8})(?!\d)", re.I), "FC2-PPV-{0}"),
     (re.compile(r"(?<![A-Za-z])HEYZO[\s_-]*(?:HD)?[\s_-]*(\d{3,4})(?!\d)", re.I), "HEYZO-{0:0>4}"),
@@ -50,6 +49,8 @@ NUMBER_ONLY = (  # no site at all: only the way of writing tells them apart
     (re.compile(r"(?<![\dA-Za-z_-])(\d{6})_(\d{2})(?![\d])"), "10MUSUME-{0}-{1}"),
 )
 _END = r"(?![0-9])(?!\s*[pi]\b)"  # not 1080p
+COMPOUND = re.compile(  # XXX-AV-22802. Not [XXX-AV] 1080p, 010120-001 (a number of Caribbeancom) or 2024 ABC-123: there it only says where the file is from
+    r"(?<![A-Za-z0-9])XXX[-_ ]+AV[-_ ]+(?!(?:19|20)[0-9]{2}(?![0-9]).*(?<![A-Za-z])[A-Za-z]{2,6}[-_][0-9]{3,5}(?![0-9]))([0-9]{4,6})" + _END + r"(?!(?<=[0-9]{6})[-_][0-9]{3}(?![0-9pi]))", re.I)
 SHAPES = (  # (pattern, sure)
     (re.compile(r"(?<![A-Za-z0-9])([0-9]{3}[A-Za-z]{2,6})[-_]([0-9]{3,5})" + _END, re.I), True),  # 300MIUM-852: the digits belong to the label
     (re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{2,6})-([0-9]{3,5})" + _END, re.I), True),
@@ -195,13 +196,19 @@ def typed(code: str) -> str:
     """A code somebody typed, the way it is written here; "" when it is none.
     ABC-DE-123 stays whole: in the name of a file the first word may be anything, here it was meant."""
     whole = TYPED.fullmatch(code.strip().upper())
-    if whole and (whole[1] == "XXX" or whole[1] not in NO_LABEL) and not any(pattern.search(code) for pattern, _ in KNOWN):
+    if whole and len(whole[0]) <= 40 and (whole[1] == "XXX" or whole[1] not in NO_LABEL) and not any(pattern.search(code) for pattern, _ in KNOWN):
         return "-".join(whole.groups())
     found = read(code)
     if found:
         return found.code
     plain = re.sub(r"\s+", "-", code.strip().upper())
     return plain if re.fullmatch(r"[A-Z0-9]+(?:-[A-Z0-9]+)+", plain) and len(plain) <= 40 and re.search(r"\d", plain) else ""
+
+
+def noted(text: str) -> Name | None:
+    """The code an NFO gives. There too both words in front of the number are meant."""
+    found = read(text)
+    return replace(found, code=typed(text)) if found and TYPED.fullmatch(text.strip().upper()) else found
 
 
 def named(code: str, path: PurePath, *, last: bool = True) -> Name:

@@ -5,19 +5,16 @@ const editButton = (code, label = '修改資料') => PHONE || isOuting() ? '' :
 const editLabels = { title: '片名', cast: '女優', release: '發售日' };
 const editText = value => Array.isArray(value) ? value.map(a => a.name).join('、') : value;
 const samePerson = (a, b) => a.id && b.id ? a.id === b.id : nkey(a.name) === nkey(b.name);
-function editMatches(text, cast) {
+const inCast = (a, cast) => [{ id: a.id, name: a.kanji }, ...(a.also || []).map(b => ({ id: b.number || b.id, name: b.now || b.name }))].some(p => cast.some(b => samePerson(b, p)));
+const wholeName = (a, text) => herNames(a).some(n => nkey(n) === nkey(text));
+function editMatches(text, cast) {  // whole names first
   if (!text.trim()) return [];
-  const found = [];
-  for (const a of D.actresses) {
-    if (!libFilterMatch(herWords(a).map(stripLatinDiacritics).join('|'), text)) continue;
-    if (!cast.some(b => samePerson(b, { id: a.id, name: a.kanji }))) found.push(a);
-    if (found.length === 8) break;
-  }
-  return found;
+  const found = D.actresses.filter(a => libFilterMatch(herWords(a).map(stripLatinDiacritics).join('|'), text) && !inCast(a, cast));
+  return [...found.filter(a => wholeName(a, text)), ...found.filter(a => !wholeName(a, text))].slice(0, 8);
 }
 // The whole name typed and Enter: the one actress of the library with that name is meant. 新增 always makes a new one.
 function editExact(text, cast) {
-  const same = editMatches(text, cast).filter(a => herNames(a).some(n => nkey(n) === nkey(text)));
+  const same = D.actresses.filter(a => wholeName(a, text) && !inCast(a, cast));
   return same.length === 1 ? same[0] : undefined;
 }
 function editOptions(text, found) {
@@ -46,6 +43,7 @@ function editForm(code, info) {
 function editChange(info, changes, key, value) {
   const initial = info.current[key];
   if (key === 'title') value = value?.trim() || null;
+  if (key === 'release' && !value && value !== null && initial && !/^\d{4}-\d\d-\d\d$/.test(initial)) value = initial;  // a year alone: the box cannot show it, so an empty one says nothing
   const same = key === 'cast' && value ? value.length === initial.length && value.every((a, i) => samePerson(a, initial[i])) : value === initial;
   if (value === null ? !info.edited.includes(key) : same) delete changes[key];
   else changes[key] = value;
@@ -82,7 +80,7 @@ function showEditor(code, info, trigger) {
   function add(a) {
     const person = a ? { name: a.kanji, id: a.id } : { name: names.value.trim() };
     if (!person.name) return;
-    if (!cast.some(b => samePerson(person, b))) cast.push(person);
+    if (!(a ? inCast(a, cast) : cast.some(b => samePerson(person, b)))) cast.push(person);
     names.value = '';
     change('cast', cast);
     chips(); suggest(); names.focus();
@@ -120,7 +118,10 @@ function showEditor(code, info, trigger) {
     if (!closing && (saving || dirty())) {
       pushOverlayState({ overlay: 'edit' });
       if (!saving) confirmExit(true);
-    } else finish();
+      return true;
+    }
+    finish();
+    return !!saved;
   }
   async function save(e) {
     e.preventDefault();
@@ -140,7 +141,7 @@ function showEditor(code, info, trigger) {
   box.addEventListener('cancel', e => { e.preventDefault(); leave(); });
   box.addEventListener('keydown', e => {
     e.stopPropagation();  // the film underneath also listens to Escape and the arrows
-    if (e.isComposing || e.keyCode === 229) return;
+    if (e.isComposing || e.keyCode === 229) { if (e.key === 'Escape') e.preventDefault(); return; }  // it ends the composing, not the editing
     if (e.key === 'Enter' && e.target === names) { e.preventDefault(); add(editExact(names.value, cast)); }
     if (e.key === 'ArrowDown' && e.target === names) { e.preventDefault(); find('[data-pick]')?.focus(); }
     if (e.key === 'Escape') { e.preventDefault(); leave(); }
@@ -160,7 +161,7 @@ function showEditor(code, info, trigger) {
   title.addEventListener('input', () => change('title', title.value));
   date.addEventListener('input', () => change('release', date.value));
   names.addEventListener('input', whenTyped(() => { confirmExit(false); suggest(); }));
-  names.addEventListener('compositionend', suggest);
+  names.addEventListener('compositionend', () => { confirmExit(false); suggest(); });
   form.addEventListener('submit', save);
   chips();
   Object.keys(editLabels).forEach(mark);
@@ -178,7 +179,7 @@ function pauseEditor() {
   if (history.state?.overlay === 'edit') unwindOverlayHistory(1);
 }
 function resumeEditor() {
-  if (!PHONE && detailState.open && !detailHost.querySelector('[data-edit-film]')) refreshDetail();
+  if (!PHONE && detailState.open && !detailHost.querySelector(`${OPEN_SHEET} [data-edit-film]`)) refreshDetail();
   if (!editor || editor.box.open) return;
   keepPlace();
   pushOverlayState({ overlay: 'edit' });
@@ -194,5 +195,5 @@ document.addEventListener('click', async e => {
   btn.disabled = true;
   const info = await send('/api/edit', { code });
   btn.disabled = false;
-  if (info && btn.isConnected && !editor && !isOuting()) showEditor(code, info, btn);
+  if (info && btn.isConnected && !btn.closest('[aria-hidden="true"]') && !editor && !isOuting()) showEditor(code, info, btn);
 });

@@ -92,6 +92,7 @@ document.addEventListener('keydown', e => {
   }
 }, true);
 document.addEventListener('keydown', e => {
+  if (editor?.box.open) return;  // while it saves, no box in it has the focus
   const typing = e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]');
   const playerOpen = !!document.querySelector('.player');
   if (lbState.open && !playerOpen && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {

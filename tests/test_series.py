@@ -5,7 +5,7 @@ import pytest
 
 from app import page
 from app.scan import Copy, File, Film
-from test_outing import needs_node, run_page
+from test_outing import needs_node, run_page, shown
 
 TAGS = ["海", "夏"]
 
@@ -46,3 +46,13 @@ def test_the_same_series_comes_first_and_a_tag_of_every_film_is_no_reason():
     ({"part": 3, "pos": 1000, "dur": 3600}, 3), ({"part": 3, "pos": 3570, "dur": 3600}, 1), ({"part": 3, "pos": 10, "dur": 40}, 3), ({"part": 4, "pos": 9, "dur": 40}, 1), ({"part": 1, "pos": 0, "dur": 0}, 1)])
 def test_which_part_begins(kept, part):
     assert run_page(f"WATCH = {{ 'ABC-101': {json.dumps(kept)} }}; console.log(JSON.stringify(partToPlay('ABC-101', 3)));", COAST) == part
+
+
+@needs_node
+def test_a_compilation_counts_among_the_films_of_a_series():
+    data = shown()
+    code = data["titles"][0]["code"]
+    for t in data["titles"]:
+        t.pop("series", None)
+    data["titles"][0]["series"] = data["library_meta"]["MANY-001"]["series"] = "叢"
+    assert run_page(f"console.log(JSON.stringify(['{code}', 'MANY-001'].map(c => renderDetailSheet(c).match(/detail-held\">([^<]*)/)?.[1])));", data) == ["2 部"] * 2

@@ -209,6 +209,11 @@ class Library:
                 self._refresh(film)
         return busy
 
+    @property
+    def _weekly(self) -> bool:
+        """Whether the weekly file may be asked: not when the user turned that source off, though it still lies there."""
+        return "r18" in self.settings.on
+
     def _save_edits(self, saved: dict) -> None:
         save_json(self.data / "edits.json", saved)
         self.edits = saved
@@ -229,7 +234,7 @@ class Library:
         with self.lock:
             source = self._source(code)
             _, patch = edits.entry(self.edits.get(code, {}), source)
-            current = edits.apply(source, patch, r18.actresses({a["id"] for a in patch.get("cast", []) if "id" in a}))
+            current = edits.apply(source, patch, r18.actresses({a["id"] for a in patch.get("cast", []) if "id" in a}) if self._weekly else {})
             return {"number": edits.number(source), "edited": list(patch), "source": edits.fields(source), "current": edits.fields(current)}
 
     def edit(self, code: str, changes: dict, number: str | None = None) -> bool:
@@ -240,7 +245,7 @@ class Library:
                 raise ValueError("這個番號的影片已換過，請重新開啟修改資料")
             rows = self.edits.get(code, {})
             key, patch = edits.entry(rows, source)
-            patch.update(edits.checked(changes))
+            patch.update(edits.checked(changes, lookup=self._weekly))
             rows = {**rows, key: {k: v for k, v in patch.items() if v is not None}}
             if not rows[key]:
                 del rows[key]
@@ -257,7 +262,7 @@ class Library:
     def alias(self, act: str, who: dict, other: dict) -> bool:
         """Several names of one woman: aliases.changed. Return whether a job is still building the page."""
         with self.lock:
-            saved = aliases.changed(self.aliases, act, who, other)
+            saved = aliases.changed(self.aliases, act, who, other, self._weekly)
             save_json(self.data / "aliases.json", saved)
             self.aliases = saved
             busy = self.job["state"] != "idle"
@@ -615,10 +620,10 @@ class Library:
         if self.result.unreadable:
             about["offline"] = sum(any(_inside(f.path, self.result.unreadable) for f in film.files) for film in films)
         self._sources = details
-        visible, bound = edits.overlay({code: details.get(code, {}) for code in self.films}, self.edits)
+        visible, bound = edits.overlay({code: details.get(code, {}) for code in self.films}, self.edits, self._weekly)
         if bound != self.edits:
             self._save_edits(bound)
-        self._shown = page.data(films, visible, list(self.result.strays), about, aliases.groups(self.aliases))
+        self._shown = page.data(films, visible, list(self.result.strays), about, aliases.groups(self.aliases, self._weekly))
         about["why"] = {code: self._why(code, about["weekly"]) for code in sorted(self.unknown())}
         self.page = _made(self._shown)
 
@@ -643,7 +648,7 @@ class Library:
         if "r18" not in self.settings.on:
             return []
         films = {}
-        for her in page.names_of({"name": name, **({"id": who} if who is not None else {})}, self._shown, aliases.groups(self.aliases)):
+        for her in page.names_of({"name": name, **({"id": who} if who is not None else {})}, self._shown, aliases.groups(self.aliases, self._weekly)):
             known = [her["id"]] if "id" in her else r18.people(her["name"])
             if len(known) == 1:
                 films.update((f["number"], f) for f in r18.films_with(known[0]))
@@ -654,7 +659,7 @@ class Library:
         details = r18.by_number(number)
         if not details:
             raise ValueError("找不到這部片的資料")
-        return page.elsewhere(code, titles.merge([("r18", details)]), self._shown, aliases.groups(self.aliases))
+        return page.elsewhere(code, titles.merge([("r18", details)]), self._shown, aliases.groups(self.aliases, self._weekly))
 
     def picture(self, code: str, kind: str) -> Path | None:
         """A picture beside the film, as the page asks for it."""
