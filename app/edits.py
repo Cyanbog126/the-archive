@@ -61,14 +61,16 @@ def number(source: dict) -> str:
 
 
 def _key(rows: dict, source: dict) -> str:
-    """Only distinguish catalogue numbers when different films share the code."""
+    """A lone old correction is not evidence that the code belonged to just one film."""
     current = number(source)
     if current in rows:
         return current
     if "" in rows:
         return ""
     if not source.get("same") and len(rows) == 1:
-        return next(iter(rows))
+        key, row = next(iter(rows.items()))
+        if isinstance(row, dict) and row.get("_single") is True:
+            return key
     numbers = source.get("same", {}).get("editions") or [current]
     return next((n for n in rows if any(namesakes.same_number(n, other) for other in numbers)), current)
 
@@ -79,7 +81,10 @@ def entry(rows: dict, source: dict) -> tuple[str, dict]:
         if not isinstance(rows, dict):
             raise ValueError
         which = _key(rows, source)
-        patch = checked(rows[which], lookup=False) if which in rows else {}
+        row = rows.get(which)
+        if isinstance(row, dict) and row.get("_single") is True:
+            row = {k: v for k, v in row.items() if k != "_single"}
+        patch = checked(row, lookup=False) if which in rows else {}
         if None in patch.values():
             raise ValueError
         return which, patch
@@ -116,6 +121,11 @@ def overlay(details: dict, saved: dict, weekly: bool = True) -> tuple[dict, dict
         if code not in details:
             continue
         source = details[code]
+        if source.get("same") and isinstance(rows, dict):
+            # Once we have seen two films, remember the distinction even if the next weekly file loses one.
+            for key, row in rows.items():
+                if isinstance(row, dict) and row.get("_single") is True:
+                    rows = bound[code] = {**rows, key: {k: v for k, v in row.items() if k != "_single"}}
         try:
             which, patch = entry(rows, source)
         except ValueError:
@@ -124,7 +134,10 @@ def overlay(details: dict, saved: dict, weekly: bool = True) -> tuple[dict, dict
             continue
         patches[code] = patch
         if not which and number(source):  # at once: when another film with this code comes later, it is too late to tell whose it was
-            bound[code] = {**rows, number(source): rows[which]}
+            row = rows[which]
+            if not source.get("same") and len(rows) == 1:
+                row = {**row, "_single": True}
+            bound[code] = {**rows, number(source): row}
             del bound[code][""]
     people = r18.actresses({a["id"] for patch in patches.values() for a in patch.get("cast", []) if "id" in a}) if weekly else {}
     for code, patch in patches.items():

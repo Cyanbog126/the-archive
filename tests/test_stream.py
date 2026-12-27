@@ -218,3 +218,81 @@ def test_only_the_file_with_the_checksum_is_taken(tmp_path, monkeypatch, data, g
 def test_a_redirect_to_another_place_is_refused():
     with pytest.raises(ValueError):
         component._Redirect().redirect_request(None, None, 302, "", {}, "https://example.com/ffmpeg.zip")
+
+
+def player(tmp_path, *files):
+    from app.scan import Copy, File, Film
+    from app.server import Handler
+    from types import SimpleNamespace
+
+    handler = object.__new__(Handler)
+    paths = []
+    for i, content in enumerate(files, 1):
+        path = tmp_path / f"ABC-123-CD{i}.mkv"
+        if content is not None:
+            path.write_bytes(content)
+        paths.append(File(str(path), 10000, ""))
+    subs = ("",) * len(paths)
+    handler.library = SimpleNamespace(films={"ABC-123": Film("ABC-123", (Copy(tuple(paths), subs, subs),))})
+    handler.streams = Streams(tmp_path)
+    handler.streams.component.program = lambda: "ffmpeg"
+    return handler
+
+
+@pytest.mark.parametrize("bad", [0, 1])
+def test_one_bad_mkv_part(tmp_path, bad):
+    files = [mkv(), mkv()]
+    files[bad] = None if bad == 0 else mkv(cues=False)
+    parts = player(tmp_path, *files)._play({"code": "ABC-123"})["parts"]
+    assert ("硬碟" if bad == 0 else "沒有索引") in parts[bad]["error"]
+    assert parts[1-bad]["stream"] and "error" not in parts[1-bad]
+
+
+def test_resume_is_only_in_the_requested_list(tmp_path):
+    from app.server import Refused
+
+    handler = player(tmp_path, mkv())
+    handler.headers = {}
+    sent = []
+    handler._send = lambda status, body, *args: sent.append(body.decode())
+
+    def playlist(query, viewer=VIEWER):
+        handler.path = f"/stream/ABC-123/1/{viewer}/list.m3u8" + query
+        handler._get()
+        return sent[-1]
+
+    plain = playlist("")
+    for viewer, at in [(VIEWER, "34.5"), ("deadbeef", "41.25"), (VIEWER, "31.125")]:
+        line = f"#EXT-X-START:TIME-OFFSET={at},PRECISE=YES\n"
+        rows = playlist("?start=" + at, viewer)
+        assert line in rows and rows.replace(line, "") == plain
+    assert playlist("") == playlist("?start=0") == plain
+    for bad in ("", "-1", "NaN", "Infinity", "1e900", "60", "61", "x", "2&start=3"):
+        with pytest.raises(Refused) as error:
+            playlist("?start=" + bad)
+        assert error.value.args[0] == 400
+
+
+@needs_ffmpeg
+def test_a_phone_can_resume_beside_a_bad_part(site, phone, monkeypatch):  # noqa: F811
+    site.disk.film("TEST-001-CD1.mkv", 30)
+    with film(site.disk.root / "TEST-001-CD2.mkv", seconds=105).open("r+b") as f:
+        f.truncate(30 << 20)
+    site.disk.text("TEST-001-CD2.zh.srt", "1\n00:00:35,250 --> 00:00:36,000\n雲朵\n")
+    site.library.start()
+    finished(site.library)
+    monkeypatch.setattr(site.door.streams.component, "program", lambda: FFMPEG)
+    first, second = phone.act("/api/play", {"code": "TEST-001"})[1]["parts"]
+    assert "沒有索引" in first["error"] and second["zh"] and second["seconds"] >= 105
+    where = f"/stream/TEST-001/2/{VIEWER}/"
+    try:
+        assert b"#EXT-X-START:TIME-OFFSET=35.25,PRECISE=YES" in phone.get(where + "list.m3u8?start=35.25")[1]
+        front, piece = (phone.get(where + file)[1] for file in ("front.mp4", "35.m4s"))
+        times = moments(front, piece)
+        plain = where.replace(VIEWER, "deadbeef")
+        assert b"#EXT-X-START" not in phone.get(plain + "list.m3u8")[1]
+        assert times == moments(*(phone.get(plain + file)[1] for file in ("front.mp4", "35.m4s")))
+        assert min(times) <= 35.25 <= max(times)  # the cue and the picture still use the same clock
+        assert b"00:00:35.250 --> 00:00:36.000" in phone.get("/subs/TEST-001/2.vtt")[1]
+    finally:
+        site.door.streams.stop()

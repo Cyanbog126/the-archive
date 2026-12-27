@@ -82,7 +82,7 @@ function anaIndex() {
     const actresses = [];
     const seenA = new Set();
     for (const a of t.actresses || []) {
-      const k = a && typeof a.kanji === 'string' ? a.kanji.trim() : '';
+      const k = a && typeof a.kanji === 'string' ? herGroup(a).trim() : '';
       if (!k) continue;
       if (a.photo && !photoMap[k]) photoMap[k] = a.photo;
       if (!seenA.has(k)) { seenA.add(k); actresses.push(k); }

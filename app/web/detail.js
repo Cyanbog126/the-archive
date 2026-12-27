@@ -69,11 +69,7 @@ function _simIndex() {
     for (const k of common) seen.delete(k);
     for (const k of seen) { const v = idf(k); w[k] = v; sq += v * v; }
     vecs.set(t.code, { w, keys: [...seen], norm: Math.sqrt(sq) || 1 });
-    const aKeys = new Set();
-    for (const a of t.actresses || []) {
-      for (const k of nameKeys(a.kanji || '')) aKeys.add(k);
-    }
-    actSets.set(t.code, aKeys);
+    actSets.set(t.code, new Set((t.actresses || []).map(herRef)));
   }
   _simCache = { sig, found, vecs, actSets };
   return _simCache;
@@ -82,7 +78,7 @@ function _scoreSimilar(target) {
   if (!target || !target.code || target.compilation) return [];
   const idx = _simIndex();
   const tv = idx.vecs.get(target.code) || { w: Object.create(null), keys: [], norm: 1 };
-  const tActs = idx.actSets.get(target.code) || new Set((target.actresses || []).flatMap(a => nameKeys(a.kanji || '')));
+  const tActs = idx.actSets.get(target.code) || new Set((target.actresses || []).map(herRef));
   const tDirs = new Set(target.directors || []);
   const tMaker = target.maker || '', tLabel = target.label || '', fc2 = isFc2(target.code);
   const scored = [];
@@ -109,7 +105,7 @@ function _scoreSimilar(target) {
       const cActs = idx.actSets.get(c.code);
       if (cActs && cActs.size) {
         for (const a of c.actresses || []) {
-          if (nameKeys(a.kanji || '').some(k => tActs.has(k))) sharedActs++;
+          if (tActs.has(herRef(a))) sharedActs++;
         }
       }
     }
@@ -144,7 +140,7 @@ function _pickSimilar(scored, limit) {
   const picked = [], skipped = [], actCount = Object.create(null);
   for (const item of scored) {
     if (picked.length >= limit) break;
-    const names = (item.title.actresses || []).map(a => a.kanji).filter(Boolean);
+    const names = (item.title.actresses || []).map(herRef).filter(Boolean);
     const crowded = names.length > 0 && names.every(n => (actCount[n] || 0) >= SIMILAR_MAX_PER_ACTRESS);
     if (crowded) { skipped.push(item); continue; }
     picked.push(item);
@@ -160,6 +156,7 @@ const similarTitles = (target, limit = SIMILAR_LIMIT) => _pickSimilar(_scoreSimi
 let _knownActMap = null;
 function knownActressPhoto(name) {
   if (!name) return '';
+  if (byPerson.has(name)) return byPerson.get(name).photo || '';
   if (!_knownActMap) {
     _knownActMap = new Map();
     for (const a of D.actresses || []) {
@@ -212,7 +209,11 @@ function detailRecord(code) {
   return { code, t, lib };
 }
 // ← to the page before this one, a title or the page of an actress
-const detailBack = stack => stack.length > 1 ? `<button type="button" class="detail-back" data-detail-back="1" aria-label="回到 ${esc(queryName(herOf(stack.at(-2)) || stack.at(-2)))}">←</button>` : '';
+function detailBack(stack) {
+  if (stack.length < 2) return '';
+  const previous = stack.at(-2), who = herOf(previous);
+  return `<button type="button" class="detail-back" data-detail-back="1" aria-label="回到 ${esc(queryName(who ? herShown(who) : previous))}">←</button>`;
+}
 // ‹ 12 / 840 ›: the titles beside this one in 片庫 (overlays.js flipDetail)
 function detailFlip(code, row) {
   const at = row ? row.indexOf(code) : -1, button = (d, label, key) => `<button type="button" class="detail-flip" data-detail-flip="${d}" aria-label="${label}" title="${label}（${key}）"${row[at + d] ? '' : ' disabled'}></button>`;
@@ -293,12 +294,12 @@ function renderDetailSheet(code, sourceTab = 'library', stack = [code], draw = f
       const catalogActs = new Set();
       for (const ct of D.titles || []) {
         if (!ct.found) continue;
-        for (const a of ct.actresses || []) if (a?.kanji) catalogActs.add(a.kanji);
+        for (const a of ct.actresses || []) if (a?.kanji) catalogActs.add(herRef(a));
       }
       const castChip = a => {
         const tip = [a.kanji, a.romaji].filter(Boolean).join(' · ');
-        return catalogActs.has(a.kanji)
-          ? `<button type="button" class="detail-cast-chip" data-detail-actress="${esc(a.kanji)}" lang="ja" title="${esc(tip)} 的頁面">${esc(a.kanji)}</button>`
+        return catalogActs.has(herRef(a))
+          ? `<button type="button" class="detail-cast-chip" data-detail-actress="${esc(herRef(a))}" lang="ja" title="${esc(tip)} 的頁面">${esc(a.kanji)}</button>`
           : `<span class="detail-cast-chip detail-cast-plain" lang="ja" title="${esc(tip)}">${esc(a.kanji)}</span>`;
       };
       const head = actList.slice(0, DETAIL_CAST_PREVIEW);
@@ -310,7 +311,7 @@ function renderDetailSheet(code, sourceTab = 'library', stack = [code], draw = f
     } else {
       actsHtml = `<section class="detail-sec"><h3>女優</h3><div class="detail-acts">${actList.map(a => {
         const sub = a.romaji || a.kana || '';
-        return `<button type="button" class="detail-act-btn" data-detail-actress="${esc(a.kanji)}" title="${esc(a.kanji)} 的頁面">${face(a.kanji, a.photo || knownActressPhoto(a.kanji))}<span class="detail-act-text"><span class="detail-act-name" lang="ja">${esc(a.kanji)}</span>${sub ? `<span class="detail-act-sub">${esc(sub)}</span>` : ''}</span></button>`;
+        return `<button type="button" class="detail-act-btn" data-detail-actress="${esc(herRef(a))}" title="${esc(a.kanji)} 的頁面">${face(a.kanji, a.photo || knownActressPhoto(herRef(a)))}<span class="detail-act-text"><span class="detail-act-name" lang="ja">${esc(a.kanji)}</span>${sub ? `<span class="detail-act-sub">${esc(sub)}</span>` : ''}</span></button>`;
       }).join('')}</div></section>`;
     }
   }

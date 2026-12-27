@@ -1,24 +1,31 @@
 // <her> 女優頁: a card on 女優, or her name on a title, opens her own page in the sheet of a title, so going back and ✕ work alike.
 // Her titles stand on one shelf in the order of release; below it what she made that he has not, out of the weekly file of r18.dev.
-const HER_KEY = 'her:';  // her:NAME stands where a title has its code
+const HER_KEY = 'her:';  // her:@number (formerly her:NAME) stands where a title has its code
 const HER_SHELF_LEAST = 8;  // fewer titles show their covers instead
 const herOf = key => String(key ?? '').startsWith(HER_KEY) ? String(key).slice(HER_KEY.length) : '';
 function herListed(name) {  // her record; a former name that two of them had once says nothing
+  if (byPerson.has(name)) return byPerson.get(name);
+  if (byHeading.has(name)) return hasTwins(name) ? undefined : byHeading.get(name)[0];
   const keys = nameKeys(name), same = D.actresses.filter(a => herNames(a).flatMap(nameKeys).some(k => keys.includes(k)));
-  return same.find(a => a.kanji === name) || (same.length === 1 ? same[0] : undefined);
+  return same.length === 1 ? same[0] : undefined;
 }
-const herShown = name => herListed(name)?.kanji || name;  // the page may have been opened under another of her names
-const herKey = name => HER_KEY + herShown(name);
-const herKnown = name => !!herListed(name) || [...Object.values(D.library_meta || {}), ...AWAY.values()].some(t => (t.actresses || []).some(a => isHer(a, name)));
+const herShown = name => herPerson(name)?.kanji || name;  // the page may have been opened under another of her names
+const herKey = name => {
+  const a = herListed(name);
+  return HER_KEY + (a ? herRef(a) : name);
+};
+const herKnown = name => hasTwins(name) || !!herListed(name) || [...Object.values(D.library_meta || {}), ...AWAY.values()].some(t => (t.actresses || []).some(a => isHer(a, name)));
 // The newest first; without a date it comes last. 合集 do not count, as in 片庫.
 function herTitles(name) {
-  name = herShown(name);
+  if (hasTwins(name)) return [];
+  const a = herListed(name);
+  if (a) name = herRef(a);
   const when = r => String(libTitle(r).release || '');
   return (D.library || []).filter(r => libCastHas(libTitle(r), name)).sort((x, y) => when(y).localeCompare(when(x)) || x.code.localeCompare(y.code));
 }
 // --- what she made that he has not ---
 const AWAY = new Map();  // code -> a title that is not in the library: what her list says, and all that is known (whole) once he has opened it
-const herLacks = new Map();  // her name -> { rows, soon }, { error }, or {} while the answer is on its way
+const herLacks = new Map();  // her link -> { rows, soon }, { error }, or {} while the answer is on its way
 const HER_LISTS = { lacks: 10, soon: 4 }, HER_MORE = 60;  // so many lines first, and with each press
 const today = () => { const d = new Date(), two = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
 const herPerson = name => herListed(name) || [...AWAY.values()].flatMap(t => t.actresses).find(a => isHer(a, name));
@@ -27,11 +34,12 @@ function learnAway(titles) {
   if (typeof disguise === 'object') disguise.learn({ ...D, away: [...AWAY.values()] });
 }
 async function herAsk(name) {  // once for each of them, as long as the page is open
-  if (herLacks.has(name)) return;
+  if (hasTwins(name) || herLacks.has(name)) return;
   herLacks.set(name, {});
-  const id = herPerson(name)?.id, { said, error } = await ask('/api/works', { name, ...(typeof id === 'number' ? { id } : {}) });
+  const id = herPerson(name)?.id, shown = herShown(name);
+  const { said, error } = await ask('/api/works', { name: shown, ...(typeof id === 'number' ? { id } : {}) });
   if (said) {
-    const day = today(), rows = said.works.map(t => ({ ...t, actresses: [{ kanji: name }] }));
+    const day = today(), rows = said.works.map(t => ({ ...t, actresses: [{ kanji: shown, id }] }));
     learnAway(rows);
     herLacks.set(name, { rows: rows.filter(t => t.release <= day), soon: rows.filter(t => t.release > day).reverse() });  // soon: the next one first
   } else herLacks.set(name, { error });
@@ -58,7 +66,7 @@ function herLacksHtml(name) {
   return herList(name, 'lacks', '沒收到的', '，不含合集、精選和短片', rows) + herList(name, 'soon', '即將發售', '', soon);
 }
 function herSum(name) {
-  const shown = herShown(name), have = herTitles(name).length, lack = herLacks.get(name)?.rows?.length, together = Object.values(D.library_meta || {}).some(t => (t.actresses || []).some(a => isHer(a, shown)));
+  const have = herTitles(name).length, lack = herLacks.get(name)?.rows?.length, together = Object.values(D.library_meta || {}).some(t => (t.actresses || []).some(a => isHer(a, name)));
   return (have ? `片庫 ${have} 部` : together ? '片庫裡只有合集' : '片庫裡還沒有') + (lack ? `<span> · </span>沒收到 ${lack} 部` : '');
 }
 async function openAway(code, trigger) {  // the list says little about it: the rest comes now
@@ -100,9 +108,10 @@ function herHave(name, rows) {
   return section('她的書架', '照發售日，新的在前', `<div class="her-board"><div class="her-shelf">${shelfDraw(name)}${board}</div><div class="spine-peek" aria-hidden="true" hidden></div></div>`);
 }
 function renderHer(name, stack = [herKey(name)]) {
-  const rows = herTitles(name);
+  const body = hasTwins(name) ? twinsHtml(byHeading.get(name)) :
+    `${herHero(name, herPerson(name))}${herHave(name, herTitles(name))}<div class="her-lacks" data-her-lacks="1">${herLacksHtml(name)}</div>`;
   return `<div class="detail-sheet her-sheet" role="dialog" aria-modal="true" aria-label="${esc(queryName(herShown(name)))}" tabindex="-1">${herHead(name, stack)}` +
-    `<div class="detail-body">${herHero(name, herPerson(name))}${herHave(name, rows)}<div class="her-lacks" data-her-lacks="1">${herLacksHtml(name)}</div></div></div>`;
+    `<div class="detail-body">${body}</div></div>`;
 }
 
 // --- what he presses on it ---
@@ -116,7 +125,8 @@ function herMore(name, key) {
 function herInLibrary(name) {  // all other filters come off, so he finds as many as her page says
   clearSearch();
   libClearFilters();
-  libPickActs([herShown(name)]);
+  const a = herListed(name);
+  libPickActs([a ? herGroup(a) : name]);
   delete pageScroll.library;
   openTab('library');
 }

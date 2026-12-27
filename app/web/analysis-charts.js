@@ -26,9 +26,9 @@ function renderAnaRankingCard(opts) {
     const on = activeCheck(item);
     const val = opts.maxOf ? opts.maxOf(item) : item.count;
     const pctW = maxVal > 0 ? Math.max(2, (100 * val / maxVal)).toFixed(1) : '0';
-    const display = opts.labelOf ? opts.labelOf(item) : item.name;
+    const display = opts.labelOf ? opts.labelOf(item) : showFace ? herLabel(item.name) : item.name;
     const tip = countTitle ? countTitle(item) : `${display}：${item.count} 部（${anaFormatPct(item.count, total)}）`;
-    const faceHtml = showFace ? face(item.name, anaActressPhoto(item.name)) : '';
+    const faceHtml = showFace ? face(display, anaActressPhoto(item.name)) : '';
     const right = valueHtml ? valueHtml(item) : `<b>${item.count}</b> <small>${anaFormatPct(item.count, total)}</small>`;
     let extraAttr = '', hide = false;
     if (filterInput) {
@@ -63,7 +63,7 @@ function renderAnaFilterBar(agg, f) {
   if (f.series) chips.push(`<button type="button" class="chip on" data-ana-rm="series" title="移除系列篩選">系列：${esc(f.series)} ✕</button>`);
   if (f.director) chips.push(`<button type="button" class="chip on" data-ana-rm="director" title="移除導演篩選">導演：${esc(f.director)} ✕</button>`);
   for (const a of f.actresses) {
-    chips.push(`<button type="button" class="chip on" data-ana-rm="actress" data-ana-rm-val="${esc(a)}" title="移除女優篩選">女優：${esc(a)} ✕</button>`);
+    chips.push(`<button type="button" class="chip on" data-ana-rm="actress" data-ana-rm-val="${esc(a)}" title="移除女優篩選">女優：${esc(herLabel(a))} ✕</button>`);
   }
   for (const g of f.tags) {
     chips.push(`<button type="button" class="chip on" data-ana-rm="tag" data-ana-rm-val="${esc(g)}" title="移除標籤：${esc(g)}">標籤：${esc(genreZh(g))} ✕</button>`);
@@ -236,7 +236,7 @@ function renderAnaCostars(agg, f) {
   const rows = shown.length ? shown.map(p => {
     const on = f.actresses.has(p.a) && f.actresses.has(p.b);
     const pctW = Math.max(8, (100 * p.count / maxC)).toFixed(1);
-    const label = `${p.a} × ${p.b}`;
+    const label = `${herLabel(p.a)} × ${herLabel(p.b)}`;
     const tip = `${label}：共演 ${p.count} 部（${p.codes.join('、')}）`;
     const codeBtn = p.count === 1
       ? `<button type="button" class="ana-code-pill" data-detail-code="${esc(p.codes[0])}" title="開啟 ${esc(p.codes[0])} 作品詳細">${esc(p.codes[0])}</button>` : '';
@@ -298,7 +298,7 @@ function renderAnaStorageSection(agg, f) {
     key: 'storageActress', title: '各女優容量（GB）', items: st.byActress, covered: st.measured, total: agg.matchedCount,
     activeCheck: it => f.actresses.has(it.name), dataAttr: 'data-ana-actress', showFace: true, barClass: 'ana-hfill-storage',
     maxOf: it => it.bytes,
-    countTitle: it => `${it.name}：${anaFormatExactGB(it.gb)}（${it.count} 部已量測，均 ${it.avgGB.toFixed(1)} GB/部）`,
+    countTitle: it => `${herLabel(it.name)}：${anaFormatExactGB(it.gb)}（${it.count} 部已量測，均 ${it.avgGB.toFixed(1)} GB/部）`,
     valueHtml: it => `<b>${anaFormatGB(it.gb)}</b> <small>${it.count} 部</small>`,
     subNote: '多人共演作品的檔案容量會分別計入每位演出女優。',
   });
@@ -351,7 +351,7 @@ function renderAnaWatchSection(agg, f) {
     const maxTot = sorted.length ? Math.max(...sorted.map(x => x.total)) : 1;
     const rows = sorted.length ? sorted.map(it => {
       const on = isAct ? f.actresses.has(it.name) : f.tags.has(it.name);
-      const disp = isAct ? it.name : it.zh;
+      const disp = isAct ? herLabel(it.name) : it.zh;
       const barPct = Math.max(4, (100 * it.total / maxTot)).toFixed(1);
       const wP = (100 * it.watched / it.total).toFixed(1);
       const pP = (100 * it.partial / it.total).toFixed(1);
@@ -359,7 +359,7 @@ function renderAnaWatchSection(agg, f) {
       const tip = `${disp}：共 ${it.total} 部（看過 ${it.watched}、看到一半 ${it.partial}、未看 ${it.unseen}，未看率 ${Math.round(it.unseenRate)}%）`;
       const attr = isAct ? `data-ana-actress="${esc(it.name)}"` : `data-ana-tag="${esc(it.name)}"`;
       return `<button type="button" class="ana-hbar${on ? ' on' : ''}" ${attr} aria-pressed="${on}" title="${esc(tip)}">` +
-        `<span class="ana-hlab">${isAct ? face(it.name, anaActressPhoto(it.name)) : ''}<span class="ana-hname">${esc(disp)}</span></span>` +
+        `<span class="ana-hlab">${isAct ? face(disp, anaActressPhoto(it.name)) : ''}<span class="ana-hname">${esc(disp)}</span></span>` +
         `<span class="ana-htrack" aria-hidden="true"><span class="ana-htrack-stack" style="display:flex;width:${barPct}%;height:100%">` +
         `${it.watched ? `<span class="ana-seg-w" style="width:${wP}%"></span>` : ''}` +
         `${it.partial ? `<span class="ana-seg-p" style="width:${pP}%"></span>` : ''}` +
@@ -386,7 +386,7 @@ function renderAnaWatchSection(agg, f) {
     const ratedPills = r.ratedItems.slice(0, 18).map(it =>
       `<button type="button" class="ana-rated-pill" data-detail-code="${esc(it.code)}" title="${esc(it.title || it.code)}">` +
       `<code>${esc(it.code)}</code><span class="ana-rated-stars" aria-label="${it.rating} 星">${'★'.repeat(it.rating)}</span>` +
-      `${it.actresses[0] ? `<span lang="ja">${esc(it.actresses[0])}</span>` : ''}</button>`
+      `${it.actresses[0] ? `<span lang="ja">${esc(herLabel(it.actresses[0]))}</span>` : ''}</button>`
     ).join('');
     ratingCard = `<section class="ana-card" aria-label="評分分析">
       <div class="ana-head"><h3>評分分析（女優 / 片商 / 導演）</h3><span class="ana-count-badge">已評分 <b>${r.totalRated}</b> / ${agg.matchedCount} 部</span></div>
@@ -412,9 +412,10 @@ function renderAnaWatchSection(agg, f) {
     const rows = list.slice(0, ANA_TOP_LIMIT).map(it => {
       const on = activeFn(it);
       const pctW = Math.max(4, (100 * it.avg / 5)).toFixed(1);
-      const tip = `${it.name}：平均 ${it.avg.toFixed(2)} ★（共 ${it.count} 部有評分）`;
+      const display = showFace ? herLabel(it.name) : it.name;
+      const tip = `${display}：平均 ${it.avg.toFixed(2)} ★（共 ${it.count} 部有評分）`;
       return `<button type="button" class="ana-hbar${on ? ' on' : ''}" ${attr}="${esc(it.name)}" aria-pressed="${on}" title="${esc(tip)}">` +
-        `<span class="ana-hlab">${showFace ? face(it.name, anaActressPhoto(it.name)) : ''}<span class="ana-hname">${esc(it.name)}</span></span>` +
+        `<span class="ana-hlab">${showFace ? face(display, anaActressPhoto(it.name)) : ''}<span class="ana-hname">${esc(display)}</span></span>` +
         `<span class="ana-htrack" aria-hidden="true"><span class="ana-hfill ana-hfill-star" style="width:${pctW}%"></span></span>` +
         `<span class="ana-hnum"><b>${it.avg.toFixed(2)} ★</b> <small>${it.count} 部</small></span></button>`;
     }).join('');

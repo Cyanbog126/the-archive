@@ -2,6 +2,8 @@
 
 data/aliases.json keeps {"groups": [[person, ...], ...]}, a person being {"name", "id"?} with her number in the weekly file. The first of a group gives the
 name that is shown. Only the page is built with it: the sources, the NFO files and the user's corrections stay as they are, so it can be taken back."""
+import sqlite3
+
 from . import edits
 from .people import name_keys, norm
 from .sources import r18
@@ -39,9 +41,13 @@ def _groups(saved: dict) -> list[list[dict]]:
 def groups(saved: dict, weekly: bool = True) -> list[list[dict]]:
     """A damaged list joins nobody, and the page still opens. "many": several women have that name, so it is nobody with a number."""
     try:
-        return [[{**p, "many": True} if weekly and "id" not in p and len(r18.people(p["name"])) > 1 else p for p in g] for g in _groups(saved)]
+        saved_groups = _groups(saved)
     except ValueError:
         return []
+    try:
+        return [[{**p, "many": True} if weekly and "id" not in p and len(r18.people(p["name"])) > 1 else p for p in g] for g in saved_groups]
+    except sqlite3.Error:  # Without a lookup, a bare name cannot identify a numbered woman.
+        return [[p if "id" in p else {**p, "many": True} for p in g] for g in saved_groups]
 
 
 def changed(saved: dict, act: str, who: dict, other: dict, weekly: bool = True) -> dict:

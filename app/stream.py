@@ -188,9 +188,11 @@ class Reel:
         self._asked = 0.0
         self._failed = ""
 
-    def playlist(self) -> str:
+    def playlist(self, start: float = 0) -> str:
         lengths = [b - a for a, b in zip(self.starts, (*self.starts[1:], max(self.film.seconds, self.starts[-1] + .1)), strict=True)]
         rows = [f"#EXTINF:{length:.3f},\n{n}.m4s" for n, length in enumerate(lengths)]
+        if start:
+            rows.insert(0, f"#EXT-X-START:TIME-OFFSET={start},PRECISE=YES")
         return "\n".join(("#EXTM3U", "#EXT-X-VERSION:7", f"#EXT-X-TARGETDURATION:{math.ceil(max(lengths))}", "#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-PLAYLIST-TYPE:VOD",
                           '#EXT-X-MAP:URI="front.mp4"', *rows, "#EXT-X-ENDLIST", ""))
 

@@ -48,11 +48,11 @@ const libSize = r => r.bytes > 0 ? copySize(r.bytes) : '';
 const missingParts = r => r?.missing?.length ? `少了第 ${r.missing.join('、')} 段` : '';
 function libCard(r) {
   const t = libTitle(r), sub = libSubOf(r), split = r.code.lastIndexOf('-');
-  const names = (t.actresses || []).map(a => a.kanji).filter(Boolean);
+  const names = (t.actresses || []).map(herGroup).filter(Boolean);
   const isComp = !!(t.compilation || names.length >= 5);
   const whoHtml = isComp
     ? `<span class="lib-tag lib-tag-static" title="合集共演（共 ${names.length} 位女優，點封面看完整名單）">合集 · ${names.length} 位女優</span>`
-    : names.map(n => `<button class="lib-tag" type="button" lang="ja" data-lib-act="${esc(n)}" title="只看 ${esc(n)}">${esc(n)}</button>`).join('');
+    : names.map(n => `<button class="lib-tag" type="button" lang="ja" data-lib-act="${esc(n)}" title="只看 ${esc(herLabel(n))}">${esc(herLabel(n))}</button>`).join('');
   const entry = WATCH[r.code], watched = libWatchOf(entry);
   const seen = seenPart(entry);
   const flags = [r.missing ? `<span class="lib-flag">${esc(missingParts(r))}</span>` : '', sub === LIB_SUB_USUAL ? '' : `<span class="lib-flag lib-subs-${sub}">${LIB_SUB_BADGE[sub]}</span>`,
@@ -85,7 +85,7 @@ function libCard(r) {
     </article>`;
 }
 const libGroupRank = g => [LIB_FC2, LIB_COMP, LIB_NONE].indexOf(g) + 1;  // actresses first, then FC2, 合集, 未標女優
-const libGroupName = g => ['', 'FC2', '合集', '未標女優'][libGroupRank(g)] || g;
+const libGroupName = g => ['', 'FC2', '合集', '未標女優'][libGroupRank(g)] || herLabel(g);
 function libOwned() {
   const owned = {};
   (D.library || []).forEach(r => libGroups(r.code).forEach(g => { owned[g] = (owned[g] || 0) + 1; }));
@@ -98,8 +98,9 @@ function libSidebar(all, inSub) {
   inSub.forEach(r => libGroups(r.code).forEach(g => { count[g] += 1; }));
   all.forEach(r => ((byCode[r.code] || {}).actresses || []).forEach(a => {
     if (!a?.kanji) return;
-    if (a.photo && !pics[a.kanji]) pics[a.kanji] = a.photo;
-    const m = actMeta[a.kanji] || (actMeta[a.kanji] = { romaji: new Set(), kana: new Set() });
+    const group = herGroup(a);
+    if (a.photo && !pics[group]) pics[group] = a.photo;
+    const m = actMeta[group] || (actMeta[group] = { romaji: new Set(), kana: new Set() });
     if (a.romaji) m.romaji.add(a.romaji);
     if (a.kana) m.kana.add(a.kana);
   }));
@@ -108,11 +109,11 @@ function libSidebar(all, inSub) {
   const splitParts = s => String(s || '').split(/[（）()]/).map(x => x.trim()).filter(Boolean);
   const searchOf = g => {
     if (libGroupRank(g)) return libGroupName(g);
-    const a = nameKeys(g).map(k => known[k]).find(Boolean);
+    const a = byPerson.get(g) || nameKeys(g).map(k => known[k]).find(Boolean);
     const terms = new Set();
     const add = v => { const s = String(v || '').trim(); if (s) terms.add(s); };
-    add(g);
-    splitParts(g).forEach(add);
+    add(herLabel(g));
+    splitParts(herLabel(g)).forEach(add);
     if (a) {
       add(a.kanji);
       splitParts(a.kanji).forEach(add);
@@ -125,7 +126,7 @@ function libSidebar(all, inSub) {
     return [...terms].map(stripLatinDiacritics).join('|');
   };
   const avatar = g => { if (libGroupRank(g)) return `<span class="lib-mark" aria-hidden="true">${g === LIB_FC2 ? 'FC2' : g === LIB_COMP ? '合集' : '?'}</span>`;
-    const a = nameKeys(g).map(k => known[k]).find(Boolean); return face(a ? a.kanji : g, (a && a.photo) || pics[g]); };
+    const a = byPerson.get(g) || nameKeys(g).map(k => known[k]).find(Boolean); return face(a ? a.kanji : g, (a && a.photo) || pics[g]); };
   const row = g => {
     const search = searchOf(g);
     const hide = !!state.libFilter && !libFilterMatch(search, state.libFilter);
@@ -258,7 +259,7 @@ function renderLibrary() {
   const tagSummary = (selTags.length || libFacets.length || lExtraActs.length) ? `<div class="lib-tag-summary" role="region" aria-label="已選片庫篩選">` +
     `<span class="tag-summary-label">${(libFacets.length || lExtraActs.length) ? '已選篩選（須同時符合）：' : '已選標籤（須同時符合）：'}</span>` +
     libFacets.map(([k, lbl, val]) => `<button class="chip on tag-sel facet-sel" type="button" data-lib-facet-remove="${k}" title="移除${lbl}篩選：${esc(val)}">${lbl}：${esc(val)} ✕</button>`).join('') +
-    lExtraActs.map(name => `<button class="chip on tag-sel facet-sel" type="button" data-lib-extra-act-remove="${esc(name)}" title="移除女優篩選：${esc(name)}">女優：${esc(name)} ✕</button>`).join('') +
+    lExtraActs.map(name => `<button class="chip on tag-sel facet-sel" type="button" data-lib-extra-act-remove="${esc(name)}" title="移除女優篩選：${esc(herLabel(name))}">女優：${esc(herLabel(name))} ✕</button>`).join('') +
     selTags.map(g => `<button class="chip on tag-sel" type="button" data-lib-tag-remove="${esc(g)}" title="移除 ${esc(g)}">${esc(libGenreZh(g))} ✕</button>`).join('') +
     `<button class="chip tag-clear" type="button" data-lib-clear-tags="1">清除全部</button></div>` : '';
   const grid = !rows.length ? '<div class="empty">沒有符合的影片</div>' : spines ? libShelf(rows) : libCovers(rows);

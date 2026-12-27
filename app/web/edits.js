@@ -5,6 +5,7 @@ const editButton = (code, label = '修改資料') => PHONE || isOuting() ? '' :
 const editLabels = { title: '片名', cast: '女優', release: '發售日' };
 const editText = value => Array.isArray(value) ? value.map(a => a.name).join('、') : value;
 const samePerson = (a, b) => a.id && b.id ? a.id === b.id : nkey(a.name) === nkey(b.name);
+const herNumber = a => typeof a.id === 'number' ? a.id : 0;  // a name without one has an id of the page's own, which is not saved
 const inCast = (a, cast) => [{ id: a.id, name: a.kanji }, ...(a.also || []).map(b => ({ id: b.number || b.id, name: b.now || b.name }))].some(p => cast.some(b => samePerson(b, p)));
 const wholeName = (a, text) => herNames(a).some(n => nkey(n) === nkey(text));
 function editMatches(text, cast) {  // whole names first
@@ -18,7 +19,7 @@ function editExact(text, cast) {
   return same.length === 1 ? same[0] : undefined;
 }
 function editOptions(text, found) {
-  const rows = found.map((a, i) => `<button type="button" data-pick="${i}">${face(a.kanji, a.photo)}<span>${esc(a.kanji)}
+  const rows = found.map((a, i) => `<button type="button" data-pick="${i}">${face(a.kanji, a.photo)}<span>${esc(herLabel(herRef(a)))}
     <small>${esc([a.kana, a.romaji].filter(Boolean).join(' · '))}</small></span><small>${a.codes.length} 部</small></button>`);
   if (text) rows.push(`<button type="button" data-pick="new">新增「${esc(text)}」</button>`);
   return rows.join('');
@@ -44,7 +45,7 @@ function editChange(info, changes, key, value) {
   const initial = info.current[key];
   if (key === 'title') value = value?.trim() || null;
   if (key === 'release' && !value && value !== null && initial && !/^\d{4}-\d\d-\d\d$/.test(initial)) value = initial;  // a year alone: the box cannot show it, so an empty one says nothing
-  const same = key === 'cast' && value ? value.length === initial.length && value.every((a, i) => samePerson(a, initial[i])) : value === initial;
+  const same = key === 'cast' && value ? value.length === initial.length && value.every((a, i) => herNumber(a) === herNumber(initial[i]) && samePerson(a, initial[i])) : value === initial;
   if (value === null ? !info.edited.includes(key) : same) delete changes[key];
   else changes[key] = value;
 }

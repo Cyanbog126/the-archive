@@ -11,7 +11,7 @@ from conftest import weekly_file
 from test_edits import replace_weekly
 from test_library import finished
 from test_namesakes import NEW, look
-from test_outing import WORLD, needs_node, node, run_page
+from test_outing import WORLD, needs_node, node, readable, run_page, unseen
 from test_outing import shown as demo
 from test_phones import phone  # noqa: F401
 from test_server import site  # noqa: F401
@@ -303,3 +303,82 @@ const h = renderHer(D.actresses[0].kanji), sent = [];
 ask = async (path, body) => { sent.push(body); return {}; };
 console.log(JSON.stringify([h.includes('data-alias-act="twin"'), h.includes('alias-name')]));
 """, data) == [True, False]
+
+
+@pytest.mark.parametrize("problem", ["broken", "tables", "locked"])
+def test_last_page_with_unreadable_weekly_file(two, data, problem, monkeypatch):
+    two.alias("join", SEVEN, {"name": "雲朵九號"})
+    path = data / "aliases.json"
+    before = path.read_bytes()
+    if problem == "locked":
+        def locked(*args, **kwargs):
+            raise sqlite3.OperationalError("database is locked")
+        monkeypatch.setattr(sqlite3, "connect", locked)
+    else:
+        r18.path().write_bytes(b"broken" if problem == "broken" else b"")
+    assert women(Library(data)) == women(two)
+    assert path.read_bytes() == before
+
+
+@needs_node
+@pytest.mark.parametrize("reverse", [False, True])
+def test_pages_of_namesakes_after_joining(disk, data, reverse):
+    lib = twins(disk, data, *ALL[:3])
+    lead, other = (EIGHT, SEVEN) if reverse else (SEVEN, EIGHT)
+    lib.alias("join", lead, other)
+    with sqlite3.connect(r18.path()) as db:
+        for who in (7, 8, 9):
+            db.execute("INSERT INTO film(content_id, dvd_id, title_ja, actresses) VALUES (?, ?, ?, ?)",
+                       (f"wind00{who}00", f"WIND-{who}00", f"星空航班{who}", str(who)))
+    db.close()
+    check = """
+const card = a => TestPage.find(TestPage.parse(actressCard(a)), '.person').dataset.name;
+const asked = [];
+ask = async (_, body) => { asked.push(body.id); return {}; };
+const rows = D.actresses.map(a => {
+  const key = herOf(herKey(card(a))), html = renderHer(key), f = anaState();
+  const group = libGroups(a.codes[0])[0];
+  f.actresses = new Set([group]);
+  const filtered = computeAnalysis().matched.map(r => r.code).sort();
+  herInLibrary(key);
+  herAsk(key);
+  const detail = TestPage.find(TestPage.parse(renderDetailSheet(a.codes[0])), '[data-detail-actress]');
+  const alias = TestPage.find(TestPage.parse(html), '[data-alias-of]');
+  return [herTitles(key).map(r => r.code).sort(), filtered, D.library.filter(r => libFacetMatch(libTitle(r)) && libSearchMatch(r)).map(r => r.code).sort(),
+    libOwned()[group], herListed(detail.dataset.detailActress).id, aliasOf(alias).id, html.includes('data-alias-act="part"') && html.includes('data-alias-act="lead"')];
+});
+anaState().actresses.clear();
+const old = herOf('her:森野こずえ');
+console.log(JSON.stringify([rows, asked, computeAnalysis().actresses.items.map(i => i.count), herKnown(old),
+  TestPage.parse(renderHer(old)).querySelectorAll('[data-detail-actress]').length, herTitles(old).map(r => r.code)]));
+"""
+    for first, second in ((lead, other), (other, lead)):
+        rows, asked, counts, known, choices, old = run_page(check, lib._shown)
+        for row, codes, who in zip(rows, [list(ALL[:2]), [ALL[2]]], [first["id"], 9], strict=True):
+            assert row == [codes, codes, codes, len(codes), who, who, who != 9]
+        assert asked == [first["id"], 9] and counts == [2, 1] and known
+        if first == EIGHT:
+            assert choices == 2
+        else:
+            assert old == [ALL[2]]
+        assert sorted(f["code"] for f in lib.lacking(first["id"], first["name"])) == ["WIND-700", "WIND-800"]
+        assert [f["code"] for f in lib.lacking(9, EIGHT["name"])] == ["WIND-900"]
+        lib.alias("lead", first, second)
+    lib.alias("part", lead, other)
+    assert groups(lib) == [[code] for code in ALL[:3]]
+
+
+@needs_node
+def test_namesakes_in_outing_mode(disk, data):
+    lib = twins(disk, data, *ALL[:3])
+    lib.alias("join", EIGHT, SEVEN)
+    html = run_page("""
+const pages = R.actresses() + R.analysis() + R.library() + renderHer('森野こずえ') +
+  D.actresses.map(a => renderHer(TestPage.find(TestPage.parse(actressCard(a)), '.person').dataset.name)).join('');
+const root = TestPage.show(TestPage.parse(pages));
+disguise.on();
+console.log(JSON.stringify(TestPage.html(root)));
+""", page.for_phone(lib._shown), out=True)
+    assert 'data-alias-act=' not in html
+    visible = ' '.join(readable(html, unseen()))
+    assert visible and not any(s in visible for s in ('森野', '山田', '田中', 'Kozue', 'Hanako', *ALL))

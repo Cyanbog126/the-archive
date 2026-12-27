@@ -245,10 +245,13 @@ class Library:
                 raise ValueError("這個番號的影片已換過，請重新開啟修改資料")
             rows = self.edits.get(code, {})
             key, patch = edits.entry(rows, source)
+            single = key and not source.get("same") and (not rows or rows.get(key, {}).get("_single") is True)
             patch.update(edits.checked(changes, lookup=self._weekly))
             rows = {**rows, key: {k: v for k, v in patch.items() if v is not None}}
             if not rows[key]:
                 del rows[key]
+            elif single:
+                rows[key]["_single"] = True
             saved = {**self.edits, code: rows}
             if not rows:
                 del saved[code]

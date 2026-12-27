@@ -87,6 +87,13 @@ function partToPlay(code, parts) {
   if (part === parts) return dur > 0 && pos >= Math.max(dur - 60, dur * .9) ? 1 : part;
   return dur > PART_OVER_S && pos >= dur - PART_OVER_S ? part + 1 : part;
 }
+function resumeAt(code, current, parts, seconds) {
+  const { pos, dur, part = 1 } = WATCH[code] || {};
+  // The legacy URL used the largest file, which may have been a later part.
+  if (current !== part || (parts > 1 && !(Math.abs(dur - seconds) < 1))) return 0;
+  const end = part < parts ? dur - PART_OVER_S : parts > 1 ? Math.max(dur - 60, dur * .9) : dur - 60;
+  return Number.isFinite(pos) && pos >= 30 && pos < end && pos < seconds ? pos : 0;
+}
 function setupPlayerWatch(box, v, code, partNumber, parts, switchPart) {
   const multipart = parts > 1;
   const resume = box.querySelector('.player-resume'), form = box.querySelector('.player-issue'), input = form.querySelector('input');
@@ -94,7 +101,7 @@ function setupPlayerWatch(box, v, code, partNumber, parts, switchPart) {
   const highlight = box.querySelector('[data-player-highlight]'), issue = box.querySelector('[data-player-issue]');
   const status = box.querySelector('.player-watch-status'), at = box.querySelector('[data-player-at]');
   let resumeTimer, progressTimer, issueAt, pendingSeek, lastProgress, busy = false, renderedMarks;
-  const timeReady = () => v.readyState >= 1 && Number.isFinite(v.currentTime) && v.currentTime >= 0 && v.currentTime <= 86400;
+  const timeReady = () => !v.dataset.unavailable && v.readyState >= 1 && Number.isFinite(v.currentTime) && v.currentTime >= 0 && v.currentTime <= 86400;
   const hideResume = () => { clearTimeout(resumeTimer); resume.hidden = true; };
   const showAt = () => {  // the moment that would be kept; while he writes, the one he means
     const text = watchTime(issueAt ?? (timeReady() ? v.currentTime : 0));
@@ -151,10 +158,9 @@ function setupPlayerWatch(box, v, code, partNumber, parts, switchPart) {
       pendingSeek = null;
       return;
     }
-    const { pos, dur, part = 1 } = WATCH[code] || {};
-    // The legacy URL used the largest file, which may have been a later part.
-    if (partNumber() === part && (!multipart || Math.abs(dur - v.duration) < 1) &&
-        pos >= 30 && pos < (part < parts ? dur - PART_OVER_S : multipart ? Math.max(dur - 60, dur * .9) : dur - 60) && pos < v.duration) {
+    const part = partNumber(), pos = resumeAt(code, part, parts, v.duration);
+    if (pos) {
+      const { dur } = WATCH[code];
       v.currentTime = pos;
       if (v.duration === dur) lastProgress = `${part}/${pos}/${dur}`;  // the restored position was already saved
       resume.querySelector('span').textContent = `從 ${watchTime(pos)} 接著播`;

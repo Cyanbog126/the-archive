@@ -20,10 +20,10 @@ function opensHer(e, card) {
   return pressed ? !!pressed.dataset.her : !(marked && !marked.isCollapsed && card.contains(marked.anchorNode));
 }
 function actressCard(a) {
-  return `<div class="card person" data-name="${esc(a.kanji)}">
-      <button type="button" class="person-face" data-her="${esc(a.kanji)}" tabindex="-1" aria-hidden="true">${face(a.kanji, a.photo)}</button>
+  return `<div class="card person" data-name="${esc(herRef(a))}">
+      <button type="button" class="person-face" data-her="${esc(herRef(a))}" tabindex="-1" aria-hidden="true">${face(a.kanji, a.photo)}</button>
       <div>
-        <div class="name"><button type="button" class="person-name" data-her="${esc(a.kanji)}">${esc(a.kanji)}</button></div>
+        <div class="name"><button type="button" class="person-name" data-her="${esc(herRef(a))}">${esc(herLabel(herRef(a)))}</button></div>
         <div class="kana one-line reading">${esc([a.kana, a.romaji].filter(Boolean).join(' · '))}</div>
         <div>${(a.person_tags || []).map(g => `<span class="tag tag-trait">${esc(g)}</span>`).join('')}</div>
         <div class="kana">${a.codes.length} 部</div>

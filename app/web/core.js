@@ -27,7 +27,26 @@ const nameKeys = n => [nkey(n), ...String(n || '').split(/[（）()]/).map(nkey)
 // Every name she goes by, with the ones the user put together (app/aliases.py), and all of it with the readings, for searching
 const herNames = a => [a.kanji, ...(a.also || []).flatMap(b => [b.name, b.now])].filter(Boolean);
 const herWords = a => [...herNames(a), ...[a, ...(a.also || [])].flatMap(b => [b.kana, b.romaji])].filter(Boolean);
-const isHer = (a, name) => herNames(a).includes(name);
+// Links remember the number, including after a change of lead. A unique heading can still serve as a shelf and chart label.
+const herRef = a => a.id == null ? a.kanji : '@' + a.id;
+const byPerson = new Map(), byHeading = new Map();
+for (const a of D.actresses || []) {
+  byPerson.set(herRef(a), a);
+  for (const b of a.also || []) if (b.number || b.id) byPerson.set('@' + (b.number || b.id), a);
+  if (!byHeading.has(a.kanji)) byHeading.set(a.kanji, []);
+  byHeading.get(a.kanji).push(a);
+}
+const hasTwins = name => byHeading.get(name)?.length > 1;
+const herGroup = a => hasTwins(a.kanji) ? herRef(a) : a.kanji;
+const herLabel = key => {
+  const a = byPerson.get(key);
+  if (!a) return key;
+  return hasTwins(a.kanji) ? a.kanji + ' · ' + a.codes[0] : a.kanji;
+};
+function isHer(a, name) {
+  const who = byPerson.get(name) || byHeading.get(name)?.[0];
+  return who ? herRef(a) === herRef(who) : herRef(a) === name || herNames(a).includes(name);
+}
 const queryName = n => String(n).split(/[（(]/)[0].trim() || String(n).trim();
 // Whose picture a box holds, for 外出模式: disguise.js puts an invented one there (--of), and where that fails a plain colour shows (--tone, outing.css).
 // The colour follows the name or code, so a title keeps it from page to page; the last step throws neighbours like ABC-101 and ABC-102 far apart.

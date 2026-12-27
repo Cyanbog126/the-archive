@@ -10,6 +10,7 @@ from collections.abc import Callable, Container
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
+from urllib.parse import parse_qs
 
 from . import links, media, pictures, subtitles
 from .diskpaths import disk_path
@@ -187,7 +188,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             reel = self.streams.reel(viewer, path)
             if what == "list.m3u8":
-                rows, zipped = reel.playlist().encode(), "gzip" in self.headers.get("Accept-Encoding", "")  # two hours are 170 KB, and it is asked for twice
+                values = parse_qs(self.path.partition("?")[2], keep_blank_values=True).get("start", ["0"])
+                if len(values) != 1 or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", values[0]) or not 0 <= (start := float(values[0])) < reel.film.seconds:
+                    raise Refused(400, "播放時間不對")
+                rows, zipped = reel.playlist(start).encode(), "gzip" in self.headers.get("Accept-Encoding", "")  # two hours are 170 KB, and it is asked for twice
                 return self._send(200, gzip.compress(rows) if zipped else rows, "application/vnd.apple.mpegurl", {"Content-Encoding": "gzip"} if zipped else None)
             if n and int(n) >= len(reel.starts):
                 raise Refused(404, "沒有這一段")
@@ -233,13 +237,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def _play(self, wish: dict) -> dict:
         film = self._film(text_of(wish, "code"))
-        with open(disk_path(film.files[0].path), "rb") as f:  # a disk that sleeps wakes up now
-            f.read(1)
-        mixed = [Path(file.path).suffix.lower() in KINDS for file in film.files]
-        for file, stream in zip(film.files, mixed, strict=True):
-            if stream:
-                self.streams.look(Path(file.path))  # says so now when it will not play
-        return {"parts": [{"n": i, "bytes": file.bytes, "zh": bool(zh), "ja": bool(ja), **({"stream": True} if mixed[i - 1] else {})} for i, (file, zh, ja) in enumerate(zip(film.files, film.subs, film.ja_subs, strict=True), 1)]}
+        parts = []
+        for i, (file, zh, ja) in enumerate(zip(film.files, film.subs, film.ja_subs, strict=True), 1):
+            part = {"n": i, "bytes": file.bytes, "zh": bool(zh), "ja": bool(ja)}
+            stream = Path(file.path).suffix.lower() in KINDS
+            try:
+                if i == 1:  # a disk that sleeps wakes up now
+                    with open(disk_path(file.path), "rb") as f:
+                        f.read(1)
+                if stream:
+                    film_index, _ = self.streams.look(Path(file.path))
+                    part.update(stream=True, seconds=film_index.seconds)
+            except (ValueError, OSError) as error:
+                if not stream or len(film.files) == 1:
+                    raise
+                part["error"] = GONE if isinstance(error, OSError) else str(error)
+            parts.append(part)
+        return {"parts": parts}
 
     def _watch(self, wish: dict) -> dict:
         film = self._film(text_of(wish, "code"))

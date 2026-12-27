@@ -392,3 +392,64 @@ const a = D.actresses[0], free = editMatches('別名', []);
 const change = v => { const c = {}; editChange({edited: [], current: {release: '2020'}}, c, 'release', v); return c; };
 console.log(JSON.stringify([free[0] === a, free.length, editExact('別名', []) === a, editMatches('別名', [{ id: 77, name: '別名' }]).includes(a), !!editExact('別名', [{ id: 77, name: '別名' }]), change(''), change('2020-01-02'), change(null)]));
 """, data) == [True, 8, True, False, False, {}, {"release": "2020-01-02"}, {}]
+
+
+@pytest.mark.parametrize("initial", ["two", "one", "legacy"])
+def test_a_missing_namesake_keeps_its_correction(two, data, initial):
+    if initial == "legacy":
+        (data / "edits.json").write_text(json.dumps({CODE: {NEW["content_id"]: {"title": "紙船"}}}), encoding="utf-8")
+    else:
+        if initial == "one":
+            replace_weekly(NEW)
+            two.start()
+            finished(two)
+        two.edit(CODE, {"title": "紙船"})
+        replace_weekly(NEW, OLD)
+        two.start()
+        finished(two).mean(CODE, OLD["content_id"])
+    replace_weekly(OLD)
+    lib = Library(data)
+    lib.start()
+    assert title(finished(lib))["title"] == OLD["title_ja"] and not lib.editing(CODE)["edited"]
+    lib.edit(CODE, {"title": "月光"})
+    assert title(lib)["title"] == "月光"
+    lib.edit(CODE, {"title": None})
+    replace_weekly(NEW, OLD)
+    lib.start()
+    finished(lib).mean(CODE, NEW["content_id"])
+    assert title(Library(data))["title"] == "紙船"
+
+
+@needs_node
+def test_picking_the_number_of_a_credit(disk, data):
+    weekly_file(data / "r18.sqlite", [{**NEW, "actresses": "8,9"}])
+    with sqlite3.connect(r18.path()) as db:
+        db.execute("INSERT INTO actress VALUES (9, '森野こずえ', '', '', NULL)")
+    db.close()
+    disk.film("ABC-123.mp4")
+    disk.film("XYZ-234.mp4")
+    disk.text("XYZ-234.nfo", "<movie><actor><name>森野こずえ</name></actor></movie>")
+    lib = look(disk, data)
+    info = lib.editing("XYZ-234")
+    assert info["current"]["cast"] == [{"name": "森野こずえ"}]
+    changes, again = run_page("""
+const changes = {}, again = {};
+editChange(D.info, changes, 'cast', []);
+const picked = editMatches('森野こずえ', changes.cast).find(a => a.id === 9), cast = [{name:picked.kanji, id:picked.id}];
+editChange(D.info, changes, 'cast', cast);
+editChange({current:{cast}}, again, 'cast', cast.slice());
+console.log(JSON.stringify([changes, again]));
+""", {**lib._shown, "info": info})
+    assert changes == {"cast": [{"name": "森野こずえ", "id": 9}]} and not again
+    lib.edit("XYZ-234", changes)
+    assert Library(data).editing("XYZ-234")["current"]["cast"] == changes["cast"]
+
+
+@needs_node
+def test_the_same_name_without_a_number_is_no_change(disk, data):
+    disk.film("ABC-123.mp4")
+    assert run_page("""
+const change = (now, cast) => { const c = {}; editChange({edited: [], current: {cast: now}}, c, 'cast', cast); return c; };
+const bare = { name: '森野こずえ' }, made = { ...bare, id: 'extra:森野こずえ' };
+console.log(JSON.stringify([change([bare], [made]), change([made], [bare]), change([made], [{ ...bare, id: 9 }]).cast[0].id]));
+""", look(disk, data)._shown) == [{}, {}, 9]

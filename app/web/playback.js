@@ -3,7 +3,7 @@ const LIB_FC2 = '#fc2', LIB_COMP = '#comp', LIB_NONE = '#none';  // no valid nam
 function libGroups(code) {
   if (isFc2(code)) return [LIB_FC2];
   if (D.library_meta?.[code]) return [LIB_COMP];
-  const names = (byCode[code]?.actresses || []).map(a => a.kanji).filter(Boolean);
+  const names = (byCode[code]?.actresses || []).map(herGroup).filter(Boolean);
   return names.length ? names : [LIB_NONE];
 }
 // A browser plays MP4. Anything else opens in the player installed on the computer

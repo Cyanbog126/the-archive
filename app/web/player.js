@@ -52,21 +52,33 @@ function applyPlayerSpeed({ box, v }) {
   v.defaultPlaybackRate = v.playbackRate = Number(playerSpeed);
   showPlayerPick(box, 'speed', playerSpeed, `${playerSpeed}×`);
 }
-function loadPlayerPart(p) {
+function loadPlayerPart(p, opening = false) {
   const { box, v, media, part } = p, many = media.length > 1, path = `${encodeURIComponent(p.code)}/${part}`;
   playerSource?.abort();
   playerSource = new AbortController();
   const { signal } = playerSource, tracks = PLAYER_TRACKS.filter(([k]) => media[part - 1][k]);
+  const file = media[part - 1], status = box.querySelector('.player-loading');
+  const label = `第 ${p.parts?.[part - 1] || part} 段`;
+  if (many) showPlayerPick(box, 'part', String(part), label);
+  if (file.error) {
+    v.dataset.unavailable = '1';
+    v.pause(); v.removeAttribute('src'); v.replaceChildren(); v.load();
+    box.querySelector('.player-pick-sub').hidden = true;
+    status.textContent = `${label}：${file.error}`; status.hidden = false;
+    return;
+  }
+  delete v.dataset.unavailable;
+  status.hidden = true;
   delete v.dataset.blocked;
   box.querySelector('.player-pick-sub').hidden = !tracks.length;
   box.querySelector('[data-player-sub]').innerHTML = [...tracks, PLAYER_NO_SUB].map(([k, , label]) => playerOption(k, label)).join('');
   v.innerHTML = tracks.map(([k, lang, label, folder]) =>
     `<track kind="subtitles" srclang="${esc(lang)}" label="${esc(label)}" src="/${esc(folder)}/${esc(path)}.vtt"${k === playerSub(p) ? ' default' : ''}>`).join('');
-  v.src = media[part - 1].stream ? `/stream/${path}/${p.viewer}/list.m3u8` : `/video/${path}.mp4`;
+  const start = opening && file.stream && resumeAt(p.code, part, media.length, file.seconds);
+  v.src = file.stream ? `/stream/${path}/${p.viewer}/list.m3u8${start ? '?start=' + start : ''}` : `/video/${path}.mp4`;
   v.load();
-  const hideLoading = watchPlayerLoading(v, box.querySelector('.player-loading'), signal);
+  const hideLoading = watchPlayerLoading(v, status, signal);
   applyPlayerSpeed(p); applyPlayerSub(p);
-  if (many) showPlayerPick(box, 'part', String(part), `第 ${p.parts?.[part - 1] || part} 段`);
   v.play().catch(err => {
     if (signal.aborted || err?.name === 'AbortError') return;
     hideLoading();
@@ -136,7 +148,7 @@ function openPlayer(code, media) {
   v.addEventListener('ended', () => offerNextPart(p));
   document.body.append(box); document.body.style.overflow = 'hidden';
   box.focus();  // not ✕: space would close it again
-  loadPlayerPart(p);
+  loadPlayerPart(p, true);
   v.textTracks.addEventListener('change', () => showPlayerSub(p));
 }
 function closePlayer({ popHistory = true } = {}) {

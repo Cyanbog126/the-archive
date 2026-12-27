@@ -47,3 +47,63 @@ def test_going_back_or_closing_ends_it(act):
 def test_not_after_the_last_part_and_not_while_a_note_is_written():
     last, writing = play("p.part = 2; offerNextPart(p); tick(9); const a = say(); p.part = 1; note.hidden = false; offerNextPart(p); tick(9); console.log(JSON.stringify([a, say()]));")
     assert last[:2] == [0, True] and writing == [0, False, True, "接下來是第 2 段"]
+
+
+PLAYER = """
+const nodes = {}, el = () => Object.assign(new EventTarget(), {hidden:true, dataset:{}, setAttribute(){},
+  querySelector: s => nodes[s] ??= el(), querySelectorAll: () => []});
+const box = el(), v = Object.assign(el(), {textTracks:[], readyState:1, duration:180, currentTime:45,
+  play(){ played.push(this.src); return Promise.resolve(); }, load(){}, pause(){}, removeAttribute(){this.src='';}, replaceChildren(){}});
+const played = [], saved = [], p = {box, v, code:'ABC-123', part:1, viewer:'0123abcd', sub:'zh',
+  media:[{stream:true, seconds:180, zh:true}, {stream:true, error:'沒有索引'}, {stream:true, seconds:180}]};
+WATCH[p.code] = {part:1, pos:45.25, dur:180};
+saveWatch = async (_, action, fields) => { saved.push(fields.part); return {ok:true}; };
+const watchParts = () => setupPlayerWatch(box, v, p.code, () => p.part, 3, n => switchPlayerPart(p, n));
+"""
+
+
+@needs_node
+def test_the_bad_part_stops_here_and_keeps_the_place():
+    assert run_page(PLAYER + """
+watchPlayer = watchParts();
+loadPlayerPart(p);
+switchPlayerPart(p, 2);
+v.dispatchEvent(new Event('pause'));
+watchPlayer.saveProgress();
+const msg = nodes['.player-loading'], stopped = !msg.hidden && msg.textContent.includes('沒有索引');
+switchPlayerPart(p, 3);
+console.log(JSON.stringify([played.map(s => s.split('/')[3]), stopped, saved]));
+""", data(1)) == [["1", "3"], True, [1]]
+
+
+@needs_node
+def test_resume_url_only_on_open():
+    assert run_page(PLAYER + """
+switchPlayerPart(p, 3);
+switchPlayerPart(p, 1);
+const plain = v.src;
+loadPlayerPart(p, true);
+const tracks = v.innerHTML;
+p.media[0].seconds = 90; loadPlayerPart(p, true);
+p.media[0].stream = false; loadPlayerPart(p, true);
+console.log(JSON.stringify([played[2] === plain+'?start=45.25', tracks.includes('/subs/ABC-123/1.vtt'),
+  played[3] === plain, played[4], plain]));
+""", data(1)) == [True, True, True, "/video/ABC-123/1.mp4", "/stream/ABC-123/1/0123abcd/list.m3u8"]
+
+
+@needs_node
+def test_open_on_the_saved_part_and_stop_on_the_bad_next_one():
+    assert run_page(PLAYER + """
+p.media.unshift({stream:true, error:'沒有索引'});
+WATCH[p.code].part = 2;
+document.createElement = () => Object.assign(box, {focus(){}, style:{}});
+nodes.video = v;
+v.textTracks.addEventListener = () => {};
+let tick;
+setInterval = act => { tick = act; return 1; };
+openPlayer(p.code, p.media);
+v.dispatchEvent(new Event('ended'));
+for (let i = 0; i < PLAYER_NEXT_S; i++) tick();
+console.log(JSON.stringify([played.length, played[0].split('/')[3], played[0].endsWith('?start=45.25'),
+  nodes['.player-loading'].textContent, saved]));
+""", data(1)) == [1, "2", True, "第 3 段：沒有索引", [2]]
