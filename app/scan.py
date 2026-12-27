@@ -21,7 +21,7 @@ from .names import BURNED_WORDS, LTX, RESTORED, Name, named, noted, read, read_p
 
 VIDEOS = frozenset(".mp4 .m4v .mkv .avi .wmv .mov .ts .m2ts .mpg .mpeg .webm .flv .rmvb .rm .vob .iso .asf .f4v .3gp .divx".split())
 PLAYABLE = frozenset((".mp4", ".m4v"))  # by every browser, also on a phone
-SKIP_FOLDERS = frozenset(("$recycle.bin", "system volume information", "@eadir", "#recycle", "extrafanart", "behind the scenes", "node_modules"))
+SKIP_FOLDERS = frozenset(("$recycle.bin", "system volume information", "@eadir", "#recycle", "@recycle", "#snapshot", "@recently-snapshot", "lost+found", "extrafanart", "behind the scenes", "node_modules"))
 TRAILER = re.compile(r"(?:^|[-_. ])(?:sample|trailer|preview)(?:$|[-_. ])|預告|予告|サンプル", re.I)
 PART_FOLDER = re.compile(r"(?:cd|part|disc|disk)[\s_-]*([1-9])", re.I)
 NUMBER = re.compile(r"(?<!\bv)\d+")  # v2 is another version, not a part
