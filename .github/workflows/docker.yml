@@ -1,8 +1,10 @@
 name: Docker
-# Every push: build the image on both kinds of processor and try it. A release: the images that were tried go to ghcr.io.
+# Every push: build the image on both kinds of processor and try it.
+# A release: the images that were tried go to ghcr.io, as <version> and latest. A tag test-<anything>: they go there as test, and nothing else changes.
 on:
   push:
     branches: ['**']
+    tags: ['test-*']
   workflow_dispatch:
   release:
     types: [released]  # not a pre-release, and not a draft
@@ -34,16 +36,16 @@ jobs:
             su tester -c "PATH=$PATH PYTHONPATH=/tmp/x:/w python -m pytest -q -p no:cacheprovider tests"'
       - name: Set it up as docs/nas.md says and use it
         run: python3 tools/try_image.py "$IMAGE:${{ matrix.kind }}"
-      - if: github.event_name == 'release'
+      - if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/test-')
         run: docker save "$IMAGE:${{ matrix.kind }}" | gzip > "${{ matrix.kind }}.tar.gz"
-      - if: github.event_name == 'release'
+      - if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/test-')
         uses: actions/upload-artifact@v7
         with:
           name: image-${{ matrix.kind }}
           path: ${{ matrix.kind }}.tar.gz
           retention-days: 1
   publish:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/test-')
     needs: image
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -51,13 +53,14 @@ jobs:
       contents: read
       packages: write
     env:
-      VERSION: ${{ github.event.release.tag_name }}
+      VERSION: ${{ github.event.release.tag_name || 'test' }}
       TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: The name of the release is the version of the program
+        if: github.event_name == 'release'
         run: grep -qF "VERSION = \"$VERSION\"" app/config.py
       - uses: actions/download-artifact@v8
         with:
@@ -71,6 +74,8 @@ jobs:
             docker tag "$IMAGE:$kind" "$IMAGE:$VERSION-$kind"
             docker push "$IMAGE:$VERSION-$kind"
           done
-          docker buildx imagetools create -t "$IMAGE:$VERSION" -t "$IMAGE:latest" "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
-          docker buildx imagetools inspect "$IMAGE:latest"
+          names=(-t "$IMAGE:$VERSION")
+          if [ "$VERSION" != test ]; then names+=(-t "$IMAGE:latest"); fi
+          docker buildx imagetools create "${names[@]}" "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
           docker logout ghcr.io

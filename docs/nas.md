@@ -4,7 +4,9 @@
 
 需要 64 位元的 NAS，而且能裝 Docker：群暉叫 Container Manager，威聯通叫 Container Station。片庫資料要先空出 4 GB，下載完佔 0.7 GB。
 
-**還沒在真的群暉或威聯通上試過**，只在一般的 Linux 上試過。遇到問題請到 GitHub 開 Issue。
+**還沒在真的群暉或威聯通上試過**，只在一般的 Linux 和 TrueNAS 的虛擬機上試過。遇到問題請到 GitHub 開 Issue。
+
+**現在只有測試版。** 下面的設定檔裡，`ghcr.io/cyanbog126/the-archive:latest` 最後的 `latest` 要改成 `test`，不然會下載不到。
 
 ## 安裝
 
