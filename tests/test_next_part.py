@@ -107,3 +107,14 @@ for (let i = 0; i < PLAYER_NEXT_S; i++) tick();
 console.log(JSON.stringify([played.length, played[0].split('/')[3], played[0].endsWith('?start=45.25'),
   nodes['.player-loading'].textContent, saved]));
 """, data(1)) == [1, "2", True, "第 3 段：沒有索引", [2]]
+
+
+@needs_node
+def test_the_mouse_on_the_bar_of_the_browser_does_not_keep_the_arrow_keys():
+    # Chrome and Edge tell the page of no key while their own bar has the keyboard; tried in both, 2026-12-27
+    assert run_page("""const calls = [], heard = {}, boxHeard = {}; let at = null;
+const v = { addEventListener: (type, f) => { heard[type] = f; }, blur: () => calls.push('blur'), focus: o => calls.push(['focus', o.preventScroll]) }, box = { addEventListener: (type, f) => { boxHeard[type] = f; } };
+Object.defineProperty(document, 'activeElement', { get: () => at, configurable: true }); keepPlayerKeys(box, v);
+const did = type => { calls.length = 0; heard[type](); return calls.length; }, out = []; at = v; out.push(did('seeked')); boxHeard.pointermove({ pointerType: 'touch' }); out.push(did('seeked'));
+boxHeard.pointermove({ pointerType: 'mouse' }); out.push(['play', 'pause', 'seeked', 'volumechange', 'ratechange'].map(did)); calls.length = 0; boxHeard.fullscreenchange(); out.push(calls.slice()); at = {}; out.push(did('seeked')); at = v; boxHeard.keydown({ key: 'Tab' }); out.push(did('seeked'));
+console.log(JSON.stringify(out));""", data(1)) == [0, 0, [2] * 5, ["blur", ["focus", True]], 0, 0]

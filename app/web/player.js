@@ -133,6 +133,17 @@ function listenToPlayer(p) {
     if (v.videoWidth > 0 && v.videoHeight > 0) box.style.setProperty('--shape', `${v.videoWidth} / ${v.videoHeight}`);
   });
 }
+// Whoever drags the bar of the browser itself, or presses one of its buttons, leaves the keyboard there, and it tells the page of no key any more:
+// Chrome and Edge then jump by a hundredth of the film, or do nothing at all. So once the mouse has done something, the picture gets the keyboard back
+// (main.js: PLAYER_KEYS). Its menu does nothing before a choice and stays open. Whoever got there with Tab stays where he is.
+function keepPlayerKeys(box, v) {
+  let mouse = false;
+  const back = () => { if (mouse && document.activeElement === v) { v.blur(); v.focus({ preventScroll: true }); } };
+  box.addEventListener('pointermove', e => { mouse = e.pointerType === 'mouse'; }, true);
+  box.addEventListener('keydown', e => { if (e.key === 'Tab') mouse = false; }, true);
+  box.addEventListener('fullscreenchange', back);
+  for (const did of ['play', 'pause', 'seeked', 'volumechange', 'ratechange']) v.addEventListener(did, back);
+}
 function openPlayer(code, media) {
   if (document.querySelector('.player')) closePlayer({ popHistory: false });  // the next one takes over its entry
   else { keepPlace(); const { place, ...under } = history.state || {}; pushOverlayState({ ...under, player: true }); }  // the button 返回 of a phone closes the film, not the site
@@ -144,6 +155,7 @@ function openPlayer(code, media) {
   const v = box.querySelector('video'), part = partToPlay(code, media.length);
   const p = { box, v, code, media, parts: r.parts, part, sub: 'zh', viewer: Math.floor(Math.random() * 2 ** 32).toString(16).padStart(8, '0') };
   listenToPlayer(p);
+  keepPlayerKeys(box, v);
   watchPlayer = setupPlayerWatch(box, v, code, () => p.part, media.length, n => switchPlayerPart(p, n));
   v.addEventListener('ended', () => offerNextPart(p));
   document.body.append(box); document.body.style.overflow = 'hidden';

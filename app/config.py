@@ -6,7 +6,7 @@ from pathlib import Path
 from .diskpaths import disk_path
 from .files import load_own, save_json
 
-VERSION = "2026.12.27-9"  # the day it was made, as the settings page shows it
+VERSION = "2026.12.27-10"  # the day it was made, as the settings page shows it
 NAME = "The ArchiVe"  # shown at the top of the page
 PORT = 8770
 ROOT = Path(__file__).resolve().parent.parent

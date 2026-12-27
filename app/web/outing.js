@@ -4,9 +4,11 @@
    click that brings the window to the front does not count: Chrome on the Mac hands that click to the page.
    Apart from the main script, so an error there cannot pin the block. */
 (() => {
-  const KEY = 'shelf-outing', REFOCUS_MS = 600, root = document.documentElement;
-  let focusAt = -Infinity, downUnfocused = false, gone = false, stopped = [];  // stopped: what goes on after the click
+  const KEY = 'shelf-outing', AUTO = 'shelf-outing-auto', REFOCUS_MS = 600, root = document.documentElement;
+  let focusAt = -Infinity, downUnfocused = false, gone = false, closing = false, stopped = [];  // stopped: what goes on after the click
   const isOn = () => root.classList.contains('outing'), isCovered = () => root.classList.contains('covered');
+  const kept = key => { try { return localStorage.getItem(key) === '1'; } catch (e) { return false; } };
+  const keep = (key, on) => { try { if (on) localStorage.setItem(key, '1'); else localStorage.removeItem(key); } catch (e) {} };
   const stop = m => {
     if (!m.paused) stopped.push(m);
     m.pause();
@@ -29,25 +31,33 @@
   };
   // Seen is not in use: a window can come into view (another desktop space), and a right click reaches one that stays behind another
   // app. Phones have no windows.
-  const inUse = () => !document.hidden && (document.hasFocus() || !matchMedia('(hover: hover)').matches);
-  const leave = () => { gone = true; cover(); }, back = () => { if (inUse()) gone = false; };
+  const windows = () => matchMedia('(hover: hover)').matches;
+  const inUse = () => !document.hidden && (document.hasFocus() || !windows());
+  // Whoever chose 離開時自動切換 finds the comics each time the page was out of use, until the button is pressed. Loading the page again is not leaving it:
+  // the browser says pagehide first, and then that the page is hidden.
+  const leave = () => {
+    gone = true;
+    if (kept(AUTO) && !isOn() && !closing && (document.hidden || windows())) { keep(KEY, true); apply(true, true); }
+    cover();
+  };
+  const back = () => { if (inUse()) gone = false; };
   const showButton = () => {
     const b = document.getElementById('outing-btn');
     if (!b) return;
     b.textContent = '外出';  // for screen readers; the button shows an icon only
     b.setAttribute('aria-pressed', String(isOn()));
   };
-  const apply = on => {
+  const apply = (on, byItself = false) => {
     if (on) window.pauseEditor?.();
-    if (on) window.leaveHiddenPage?.();  // nav.js
+    if (on) window.leaveHiddenPage?.(byItself);  // nav.js
     root.classList.toggle('outing', on);
-    if (on) disguise.on(); else { disguise.off(); uncover(false); window.resumeEditor?.(); }
+    if (on) disguise.on(); else { disguise.off(); uncover(false); window.resumeEditor?.(); window.returnToPage?.(); }
     if (gone) cover();
     showButton();
   };
-  try { if (localStorage.getItem(KEY) === '1') { root.classList.add('outing'); disguise.on(); } } catch (e) {}
+  if (kept(KEY)) { root.classList.add('outing'); disguise.on(); }
   window.addEventListener('blur', leave);
-  window.addEventListener('pagehide', leave);
+  window.addEventListener('pagehide', () => { closing = true; leave(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else back(); });
   window.addEventListener('focus', () => { focusAt = performance.now(); gone = false; });
   window.addEventListener('pointerdown', () => { downUnfocused = !document.hasFocus(); back(); }, true);
@@ -61,7 +71,7 @@
     if (isOn() && e.target.closest?.('a[target="_blank"]')) { e.preventDefault(); return; }  // the keyboard still gets to a link
     if (!e.target.closest?.('#outing-btn')) return;
     const on = !isOn();
-    try { if (on) localStorage.setItem(KEY, '1'); else localStorage.removeItem(KEY); } catch (err) {}
+    keep(KEY, on);
     apply(on);
   }, true);
   window.addEventListener('keydown', e => {
@@ -75,10 +85,15 @@
     if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) uncover(true);
   }, true);
   window.addEventListener('popstate', () => { if (isCovered()) uncover(false); });  // 返回 closes the player in the same moment (overlays.js)
-  window.addEventListener('storage', e => { if (e.key === KEY) apply(e.newValue === '1'); });  // another tab
+  window.addEventListener('storage', e => {  // another tab; one that nobody looks at stays a comic collection when he turns it off there
+    if (e.key === KEY) { const on = e.newValue === '1' || (kept(AUTO) && !inUse()); if (on !== isOn()) apply(on, on); }
+  });
+  document.addEventListener('change', e => { if (e.target.closest?.('[data-outing-auto]')) keep(AUTO, e.target.checked); });
+  window.outingAuto = () => `<label class="outing-auto"><input type="checkbox" data-outing-auto${kept(AUTO) ? ' checked' : ''}><span><b>離開時自動切換</b><small>切到別的分頁、視窗或程式，馬上變成漫畫。回來按眼睛才會變回來，再離開又會變。</small></span></label>`;
   window.addEventListener('pageshow', e => {  // back from the back-forward cache, which gets no storage events
+    closing = false;
     back();
-    if (e.persisted) try { apply(localStorage.getItem(KEY) === '1'); } catch (err) {}
+    if (e.persisted) apply(kept(KEY));
   });
   // A video that opens or starts after he left (a slow disk; media keys) is covered at once. Safari may refuse to play it,
   // but would still show its first picture.

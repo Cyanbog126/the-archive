@@ -40,6 +40,7 @@ R.actresses = () => {
   return pageTools(
     menu('ptag', '特徵', state.ptag || '全部', choice('data-ptag=""', !state.ptag, '全部') + traits, !!state.ptag),
     menu('sort', '排序', SORTS[state.sort][0], Object.entries(SORTS).map(([k, [label]]) => choice(`data-sort="${k}"`, state.sort === k, label)).join('')),
-    about('<p>片庫裡所有女優。5 人以上共演或 8 小時以上的合集不算在任何人底下。</p><p>特徵只取跟人有關的分類（身材、外型），而且要在片庫裡她的作品占 4 成以上才算。</p>')) +
+    about('<p>片庫裡所有女優。5 人以上共演或 8 小時以上的合集不算在任何人底下。</p><p>特徵只取跟人有關的分類（身材、外型），而且要在片庫裡她的作品占 4 成以上才算。</p>' +
+      (PHONE ? `<p>眼睛是外出模式：整個網站變成漫畫收藏，再按一次變回來。</p>${globalThis.outingAuto?.() ?? ''}` : ''))) +  // the computer has it in 設定
     (list.length ? longList('cards', list.map(a => () => actressCard(a))) : `<div class="empty">${D.actresses.length ? '沒有符合的女優' : '還沒有女優資料'}</div>`);
 };
