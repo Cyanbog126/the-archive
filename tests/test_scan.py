@@ -136,6 +136,14 @@ def test_files_he_named_or_left_out_keep_their_order(disk):
     assert report.skipped == ["別的.mp4"] and not report.strays
 
 
+@pytest.mark.parametrize("bin", ["@Recycle", "#recycle", "$RECYCLE.BIN", "#snapshot", "@Recently-Snapshot"])
+def test_what_was_thrown_away_stays_away(disk, bin):
+    disk.film("ABC-123.mp4")
+    disk.film(f"{bin}/DUNE-007.mp4")
+    disk.film(f"inside/{bin}/DUNE-008.mp4")
+    assert [f.code for f in scan([disk.root]).films] == ["ABC-123"]
+
+
 def test_a_missing_folder_is_reported(disk):
     report = scan([str(disk.root / "gone")])
     assert report.unreadable == [str(disk.root / "gone")] and not report.films
