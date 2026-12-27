@@ -1,0 +1,7 @@
+*
+!app
+!licenses
+!LICENSE
+!THIRD_PARTY.md
+**/__pycache__
+**/.DS_Store

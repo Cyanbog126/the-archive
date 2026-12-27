@@ -12,7 +12,8 @@ A single program in Python (3.10+, standard library only) that serves one page t
 2. **No code goes to a web site unless the user ticked it.** A new site is off for a newcomer (`online=True, on=False`), and its robots.txt has to allow the pages it reads. The browser fetches covers and sample pictures from the servers of the makers; the page asks no other host (`tests/test_page.py`).
 3. **This computer, and phones the user let in.** `desk.py` listens on 127.0.0.1 and may do everything. `phones.py` listens on the network only while the user has it open, knows a phone
    by a cookie it got for a code, and answers what the base class in `server.py` answers: looking, playing, marking, handing links over. So nothing that changes a setting, renames a file or names a folder may go
-   into `server.py`. Both refuse other hosts, origins and requests without our header. Tests never open that door to the network (`tests/conftest.py`).
+   into `server.py`. On a NAS (`SHELF_SERVER=1`, the Dockerfile sets it) `remote.py` stands in for `desk.py`: it answers in the network, so everything but its first page asks for the password in
+   `SHELF_PASSWORD`; never let it listen without one. There 127.0.0.1 protects nothing: Tailscale hands connections from outside on to it. Both refuse other hosts, origins and requests without our header. Tests never open that door to the network (`tests/conftest.py`).
 4. **The key of OpenList stays in `data/openlist.json`.** It is as good as its owner's password. No page gets it back, no message names it, and `openlist.py` sends it to the address the user typed only: no
    redirects, no proxy. OpenList is a program of its own under the AGPL: we use its web interface and take none of its code.
 5. **No real people, titles or lists** in code, tests or screenshots: `tests/demo.py` makes an invented library.
@@ -40,6 +41,7 @@ A single program in Python (3.10+, standard library only) that serves one page t
 | `app/web/grow.js`, `grow.css` | 擴充: what goes well with the library, as a tree. Other people's programs: look their needs and prices up again before changing a word. Lit is only what the program itself can see |
 | `app/links.py`, `openlist.py`, `downloads.py` | links in a pasted text; talking to OpenList; what was handed over and how far it is |
 | `app/server.py`, `desk.py`, `phones.py` | what every page may ask; what only the computer may do; the way in for phones |
+| `app/remote.py`, `Dockerfile`, `compose.yaml`, `docs/nas.md` | The program on a NAS, in Docker: the page of the owner behind a password. The page knows it as `SERVER` (`core.js`): no button that opens something on a screen, other words in `help.js`. Programs it calls (curl) have to be in the Dockerfile |
 | `app/web/world.js`, `comic.js`, `disguise.js`, `outing.js`, `outing.css`, `app/comic/` | 外出模式: the page as an invented collection of comics. world: who and what stands for whom; comic: the pictures (`comic-art.js`: their shapes); disguise: puts both over the finished page and takes them off again; outing: the switch, and the block over a film he left |
 | `docs/subtitles.md`, `subtitles.svg` | how the author makes subtitles, for people who want to build that themselves; the program makes none |
 | `app/interleave.py` | films whose sound lies far from their picture: sent with both side by side, the file stays as it is |

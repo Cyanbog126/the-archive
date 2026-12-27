@@ -30,7 +30,7 @@ function weeklyRunHtml() {
 function weeklyHtml() {
   const { said, day } = weekly;
   if (weeklyRuns()) return weeklyRunHtml();
-  return `<span>${day ? `電腦裡的是 ${esc(day)} 那份` : '還沒下載'}${said ? `。${esc(said)}` : ''}</span><button class="${day ? 'ctl' : 'primary'}" type="button" data-weekly-get="1">${day ? '看有沒有新的' : '下載（約 270 MB）'}</button>`;
+  return `<span>${day ? `${PC.trimStart()}裡的是 ${esc(day)} 那份` : '還沒下載'}${said ? `。${esc(said)}` : ''}</span><button class="${day ? 'ctl' : 'primary'}" type="button" data-weekly-get="1">${day ? '看有沒有新的' : '下載（約 270 MB）'}</button>`;
 }
 // A weekly file that has grown old is only spoken of when a film came after it and was not found: that one may be in a newer file. Nothing is fetched before he presses.
 const WEEKLY_OLD_DAYS = 14, WEEKLY_LATER = 'shelf-weekly-later', NOT_IN_WEEKLY = /^(FC2|HEYZO|1PONDO|CARIB|CARIBPR|10MUSUME|PACOPACOMAMA|TOKYO-HOT)-/i;
@@ -43,7 +43,7 @@ function weeklyOldHtml() {
   if (weeklyRuns()) return `<div class="hint-run">${weeklyRunHtml()}</div>`;
   if (weeklyAsked && daysSince(weekly.day) < WEEKLY_OLD_DAYS) return `<p>${jobRuns() ? '更新好了，查資料中…' : '更新好了'}</p>`;
   const [, month, day] = weekly.day.split('-').map(Number);
-  return `<p>${weekly.said ? `${esc(weekly.said)}。` : `有 ${num(weeklyLacks().length)} 部新片查不到。電腦裡的 r18.dev 資料是 ${month}/${day} 的，更新後也許就有了（約 270 MB）。`}</p>
+  return `<p>${weekly.said ? `${esc(weekly.said)}。` : `有 ${num(weeklyLacks().length)} 部新片查不到。${PC.trimStart()}裡的 r18.dev 資料是 ${month}/${day} 的，更新後也許就有了（約 270 MB）。`}</p>
     <div class="hint-acts"><button class="primary" type="button" data-weekly-new="1">更新</button><button class="ctl" type="button" data-weekly-later="1">先不用</button></div>`;
 }
 function weeklyPutOff() {
@@ -79,10 +79,11 @@ R.settings = () => {
     <button class="primary" type="button" data-scan="1"${FOLDERS.length && !jobRuns() ? '' : ' disabled'}>${ABOUT.scanned ? '重新掃描' : '開始掃描'}</button>
     ${unread.length ? `<details class="fold"><summary>${unread.length} 個地方讀不到</summary><ul class="folders">${unread.map(p => `<li><span>${esc(p)}</span></li>`).join('')}</ul></details>` : ''}`)}
   ${setPart('資料來源', '片名優先選含日文假名的版本，演員和標籤優先用 r18.dev、Jav321，其他欄位依序取用。載入網路圖片時，圖片網站可能知道你看的是哪一部。勾了「要上網」的，會把番號送到那個網站去查。', `<ol class="sources">${SOURCES.map(sourceHtml).join('')}</ol>`)}
-  ${setPart('手機', '掃 QR code 就能在手機上看，不用裝東西。手機上不能改設定。電腦要開著。', `<div data-phones>${phonesHtml()}</div><div class="phone-mkv" data-mkv>${mkvHtml()}</div>`)}
+  ${setPart('手機', '掃 QR code 就能在手機上看，不用裝東西。手機上不能改設定。' + `${PC.trimStart()}要開著。`, `<div data-phones>${phonesHtml()}</div><div class="phone-mkv" data-mkv>${mkvHtml()}</div>`)}
   ${setPart('下載', '選用。接上 <a href="https://github.com/OpenListTeam/OpenList" target="_blank" rel="noreferrer">OpenList</a> 後會多一個「丟連結」分頁：貼上磁力連結，用 PikPak、115、迅雷或 qBittorrent 下載。網盤的帳號密碼都留在 OpenList。',
     `<div data-openlist>${openlistHtml()}</div>`)}
-  ${setPart('程式更新', '按下才會連到 GitHub，只查 The ArchiVe 的正式版本。下載後會核對 SHA-256，舊版和資料都會保留。',
+  ${SERVER ? setPart('管理密碼', '寫在 Docker 設定檔的 SHELF_PASSWORD。改掉再重新啟動，所有登入過的瀏覽器都要重新登入，連上的手機不受影響。', '<button class="ctl" type="button" data-logout="1">登出這個瀏覽器</button>') : ''}
+  ${setPart('程式更新', SERVER ? '按下才會連到 GitHub，只查 The ArchiVe 的正式版本。' : '按下才會連到 GitHub，只查 The ArchiVe 的正式版本。下載後會核對 SHA-256，舊版和資料都會保留。',
     '<button class="ctl" type="button" data-update="check">檢查更新</button><p class="note" role="status" data-update-note></p>')}
   ${setPart('回報問題', '只複製版本、系統、片數、已開啟的來源和最近一次錯誤類別。貼出前請再看一下內容，截圖也請遮住個人資料。',
     '<button class="ctl" type="button" data-support="1">複製回報資訊</button><pre class="note" data-report hidden></pre>')}
@@ -190,6 +191,8 @@ async function checkProgram(button) {
     note.textContent = `已核對 SHA-256，檔案在 ${said.path}。關掉黑色視窗，再照「怎麼換新版」操作。`;
     button.textContent = '下載完成';
     button.disabled = true;
+  } else if (said.newer && SERVER) {
+    note.textContent = `找到 ${said.version}。照下面的「怎麼換新版」在 Docker 更新。`;
   } else if (said.newer) {
     button.dataset.update = 'download';
     button.dataset.version = said.version;
@@ -220,6 +223,7 @@ function settingsClick(e) {  // -> whether the press was for this page
     || press('source-up', d => moveSource(d.sourceUp, -1))
     || press('source-down', d => moveSource(d.sourceDown, 1))
     || press('update', () => checkProgram(e.target.closest('[data-update]')))
+    || press('logout', async () => { if (await send('/api/logout', {})) location.reload(); })
     || press('support', copySupport)
     || press('retry', () => retryTitle(e.target.closest('[data-retry]')))
     || press('scan', async () => { if (await send('/api/scan', {})) askJob(); })

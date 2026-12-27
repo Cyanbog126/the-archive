@@ -25,9 +25,13 @@ class Desk(Handler):
     def status(self) -> dict:
         return self.library.status()
 
+    def seen_as(self) -> str:
+        """The address this computer was called by, where that says more than the computer itself knows (remote.py)."""
+        return ""
+
     def _get(self) -> None:
         if self.path == "/api/phones":
-            return self._json(self.door.status())
+            return self._json(self.door.status(self.seen_as()))
         if self.path == "/api/component":
             return self._json(self.streams.component.state())
         if self.path == "/api/openlist":
@@ -135,7 +139,7 @@ class Desk(Handler):
         if not act:
             raise Refused(400, "內容不對")
         act()
-        return self.door.status()
+        return self.door.status(self.seen_as())
 
     def _openlist(self, wish: dict) -> dict:
         """{"act": "connect"} with "address" and "key", "choose" with "tool" or "folder", "forget"."""

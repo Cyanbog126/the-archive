@@ -55,6 +55,7 @@ const isOuting = () => !!document.documentElement.classList?.contains('outing');
 // For a picture that has to be there at once and so is not a lazy one: while it is hidden it has to be one, or it would be fetched all the same.
 const lazyOut = () => isOuting() ? ' loading="lazy"' : '';
 const face = (n, photo) => `<div class="face" style="${tone(n)}">${esc((n || '?')[0])}${photo ? `<img loading="lazy" src="${esc(photo)}" alt="" onerror="this.remove()">` : ''}</div>`;
+const SERVER = !!D.about?.server, PC = SERVER ? ' NAS ' : '電腦';  // the program runs on a NAS (remote.py): there is no screen on which it could open anything
 const PHONE = !!D.about?.phone;  // this page is on a phone: it looks, plays and marks, everything else is done at the computer
 // Every change goes to the server. The header keeps other web pages from sending one: a browser asks first before it adds it.
 const HEADERS = { 'Content-Type': 'application/json', 'X-Shelf': '1' };
@@ -65,7 +66,7 @@ async function ask(path, body, options = {}) {  // -> { said } or { error }; nei
     const said = await r.json().catch(() => null);
     return r.ok && said ? { said } : { error: said?.error || HTTP_SAYS[r.status] || `沒有成功（${r.status}）` };
   } catch (e) {
-    return e?.name === 'AbortError' ? {} : { error: '連不到程式，電腦上的視窗是不是關掉了？' };
+    return e?.name === 'AbortError' ? {} : { error: SERVER ? '連不到程式，它在 NAS 上是不是停了？' : '連不到程式，電腦上的視窗是不是關掉了？' };
   }
 }
 async function send(path, body, options) {  // -> what the server says; null = it failed, and he has been told why

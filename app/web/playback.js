@@ -16,15 +16,16 @@ function setMkvOn(on) {
   if (on === mkvOn) return;
   mkvOn = on;
   try { if (on) localStorage.setItem(MKV_ON, '1'); else localStorage.removeItem(MKV_ON); } catch (e) {}
-  if (PHONE && (D.library || []).some(r => STREAMS.test(r.file))) { render(window.scrollY); if (detailState.open) refreshDetail(); }  // other buttons
+  if ((PHONE || HLS) && (D.library || []).some(r => STREAMS.test(r.file))) { render(window.scrollY); if (detailState.open) refreshDetail(); }  // other buttons
 }
+const HLS = SERVER && !!document.createElement('video').canPlayType?.('application/vnd.apple.mpegurl');  // not every browser of a computer takes a film in pieces
 const fileKind = name => String(name || '').split('.').pop().toUpperCase();
 function playButton(r, cls) {
-  if (PLAYS.test(r.file) || PHONE && mkvOn && STREAMS.test(r.file)) return `<button class="${cls}" type="button" data-play-lib="${esc(r.code)}" title="在瀏覽器播放">▶︎ 播放</button>`;
+  if (PLAYS.test(r.file) || (PHONE || HLS) && mkvOn && STREAMS.test(r.file)) return `<button class="${cls}" type="button" data-play-lib="${esc(r.code)}" title="在瀏覽器播放">▶︎ 播放</button>`;
   const kind = fileKind(r.file);
-  return PHONE ? `<span class="note">${esc(kind)}，手機播不了</span>` : `<button class="${cls}" type="button" data-open-lib="${esc(r.code)}" data-open-file="1" title="瀏覽器播不了 ${esc(kind)}，改用電腦上的播放器打開">▶︎ 用播放器開</button>`;
+  return PHONE || SERVER ? `<span class="note">${esc(kind)}，${PHONE ? '手機' : '瀏覽器'}播不了</span>` : `<button class="${cls}" type="button" data-open-lib="${esc(r.code)}" data-open-file="1" title="瀏覽器播不了 ${esc(kind)}，改用電腦上的播放器打開">▶︎ 用播放器開</button>`;
 }
-const folderButton = (r, cls) => PHONE ? '' : `<button class="${cls}" type="button" data-open-lib="${esc(r.code)}" title="${esc(r.folder)}">打開資料夾</button>`;
+const folderButton = (r, cls) => PHONE || SERVER ? '' : `<button class="${cls}" type="button" data-open-lib="${esc(r.code)}" title="${esc(r.folder)}">打開資料夾</button>`;
 const OPEN_AGAIN_MS = 3000;
 async function openOnComputer(btn) {
   btn.disabled = true;

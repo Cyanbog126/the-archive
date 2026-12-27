@@ -110,8 +110,8 @@ class Library:
         """The part of the settings the page shows."""
         rows = [BY_ID[i] for i in self.settings.sources]
         return {"folders": list(self.settings.folders),
-                "sources": [{"id": s.id, "name": s.name, "about": s.about, "online": s.online, "on": s.id in self.settings.on} for s in rows], "weekly": r18.day(),
-                "data": str(self.data.resolve()), "program": config.VERSION}
+                "sources": [{"id": s.id, "name": s.name, "about": s.about.replace("電腦", " NAS ") if config.server() else s.about, "online": s.online, "on": s.id in self.settings.on} for s in rows], "weekly": r18.day(),
+                "data": str(self.data.resolve()), "program": config.VERSION, **({"server": True} if config.server() else {})}
 
     def change(self, wish: dict) -> dict:
         with self.lock:

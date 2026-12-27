@@ -6,15 +6,18 @@ import sys
 import threading
 from pathlib import Path
 
-from .config import ROOT
+from .config import ROOT, server
 from .diskpaths import disk_path
 
 HIDDEN = frozenset(("$recycle.bin", "system volume information", "$windows.~bt", "windows", "programdata", "recovery"))
 USUAL = ("Videos", "Downloads", "Desktop")  # where people keep films, in the folder of the user
+MEDIA = Path("/media")  # where the container finds the folders of the NAS (compose.yaml)
 _window = threading.Lock()  # one at a time
 
 
 def _starts() -> list[Path]:
+    if server():
+        return [MEDIA]
     if os.name == "nt":
         drives = os.listdrives() if hasattr(os, "listdrives") else [f"{c}:\\" for c in string.ascii_uppercase if os.path.exists(f"{c}:\\")]
         return [*(p for p in (Path.home() / name for name in USUAL) if p.is_dir()), *(Path(d) for d in drives)]

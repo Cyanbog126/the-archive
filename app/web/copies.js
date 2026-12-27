@@ -21,7 +21,7 @@ function copyRowHtml(r, c, i, best) {
   return `<div class="copy${i === on ? ' copy-on' : ''}" role="row"><b class="copy-no" role="cell">${i + 1}</b>
     <div class="copy-file" role="cell">${names.map(([, name]) => `<span>${esc(name)}</span>`).join('')}<small>${esc(folder)}</small>${more ? `<small>${esc(more)}</small>` : ''}</div>
     ${cell('shape', '畫面', copyShape(c))}${cell('long', '片長', copyLong(num(c.seconds)))}${cell('size', '大小', copySize(num(c.bytes)))}${cell('subs', '中文字幕', { external: '有字幕檔', 'burned-in': '在畫面裡' }[c.subs] || '沒有')}
-    <div class="copy-acts" role="cell">${i === on ? '<span class="copy-now">播的是這個</span>' : `<button class="ctl${i === keep ? ' copy-take' : ''}" type="button" ${id} data-copy-act="choose">改播這個</button>`}<button class="ctl" type="button" ${id} data-copy-act="open">打開資料夾</button></div></div>`;
+    <div class="copy-acts" role="cell">${i === on ? '<span class="copy-now">播的是這個</span>' : `<button class="ctl${i === keep ? ' copy-take' : ''}" type="button" ${id} data-copy-act="choose">改播這個</button>`}${SERVER ? '' : `<button class="ctl" type="button" ${id} data-copy-act="open">打開資料夾</button>`}</div></div>`;
 }
 function copiesHtml(r) {
   const { rows, say } = r.copies, best = copyBest(rows);
@@ -33,7 +33,7 @@ R.copies = () => {
   const spare = films.reduce((sum, r) => sum + copiesSpare(r), 0);
   const film = r => () => { const t = libTitle(r); return `<section><h3><button class="copies-code" type="button" data-detail-code="${esc(r.code)}">${esc(r.code)}</button><span${t.title_zh ? '' : ' lang="ja"'}>${esc(t.title_zh || t.title || '')}</span></h3>${copiesHtml(r)}</section>`; };
   if (!films.length) return `<div class="empty">${state.q ? '沒有符合的影片' : '每部片都只有一個版本'}</div>`;
-  return `<div class="settings copies-page"><p class="note">這 ${num(films.length)} 部片都有好幾個版本，沒在播的一共佔 ${copySize(spare)}，佔最多的排前面。<br>進度和評分按番號共用，切換作品請確認播放位置。刪除前請核對內容。不要的，按「打開資料夾」自己刪，刪完按<button class="ctl link" type="button" data-scan="1">重新掃描</button>。</p>${longList('copies-list', films.map(film))}</div>`;
+  return `<div class="settings copies-page"><p class="note">這 ${num(films.length)} 部片都有好幾個版本，沒在播的一共佔 ${copySize(spare)}，佔最多的排前面。<br>進度和評分按番號共用，切換作品請確認播放位置。刪除前請核對內容。不要的，${SERVER ? '用 NAS 的檔案管理' : '按「打開資料夾」'}自己刪，刪完按<button class="ctl link" type="button" data-scan="1">重新掃描</button>。</p>${longList('copies-list', films.map(film))}</div>`;
 };
 async function chooseCopy(btn) {
   const { copyOf: code, copy } = btn.dataset, inside = btn.closest('#detail-overlay') ? '#detail-overlay ' : '#view ';

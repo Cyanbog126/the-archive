@@ -67,7 +67,7 @@ def test_a_title_cannot_break_out_of_the_page():
 
 
 def test_the_page_asks_only_the_hosts_of_the_pictures():
-    allowed = {"pics.dmm.co.jp", "javdb.com", "www.w3.org", "github.com", "tailscale.com", "www.qbittorrent.org", "127.0.0.1"}  # the last four: links to other programs, and where OpenList usually stands
+    allowed = {"pics.dmm.co.jp", "javdb.com", "www.w3.org", "github.com", "tailscale.com", "www.qbittorrent.org", "127.0.0.1", "192.168.1.50"}  # the last five: links to other programs, where OpenList usually stands, and a NAS as an example
     assert set(re.findall(r"https?://([a-z0-9.-]+)", page.template())) <= allowed
 
 

@@ -6,6 +6,8 @@ import shutil
 import struct
 import subprocess
 import threading
+import tarfile
+import os
 import zipfile
 
 import pytest
@@ -189,6 +191,7 @@ def test_a_phone_plays_an_mkv(site, phone, monkeypatch):  # noqa: F811
 # --- fetching it ---
 def test_only_the_program_and_what_it_needs_is_unpacked(tmp_path, monkeypatch):
     here, ran = Component(tmp_path), []
+    here.build = component.WINDOWS
     with zipfile.ZipFile(tmp_path / "ffmpeg.zip.part", "w") as z:
         for name in ("bin/ffmpeg.exe", "bin/ffplay.exe", "bin/avcodec-62.dll", "LICENSE.txt", "doc/a.html", "../../out.dll"):
             z.writestr(f"ffmpeg-n9/{name}", name)
@@ -199,6 +202,40 @@ def test_only_the_program_and_what_it_needs_is_unpacked(tmp_path, monkeypatch):
     assert not here.folder.exists()
 
 
+def linux_archive(path, program: bytes) -> None:
+    with tarfile.open(path, "w:xz") as t:
+        for name, content in {"bin/ffmpeg": program, "bin/ffplay": b"x", "LICENSE.txt": b"LGPL", "doc/a.html": b"x", "../../bin/ffmpeg": b"x", "man/bin/ffmpeg": b"x"}.items():
+            info = tarfile.TarInfo(f"ffmpeg-n9/{name}")
+            info.size = len(content)
+            t.addfile(info, io.BytesIO(content))
+        link = tarfile.TarInfo("ffmpeg-n8/bin/ffmpeg")
+        link.type, link.linkname = tarfile.SYMTYPE, "/bin/sh"
+        t.addfile(link)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows runs no such program")
+def test_on_a_nas_it_is_the_one_for_linux(tmp_path, monkeypatch):
+    monkeypatch.setenv("SHELF_SERVER", "1")
+    monkeypatch.setattr(component.platform, "machine", lambda: "aarch64")
+    here = Component(tmp_path)
+    assert here.build is component.LINUX["aarch64"] and here.state()["own"] and not here.state()["here"] and here.build.source.endswith("linuxarm64-lgpl-9.1.tar.xz")
+    linux_archive(tmp_path / "ffmpeg.zip.part", b"#!/bin/sh\nexit 0\n")
+    here._unpack()
+    assert sorted(p.name for p in here.folder.iterdir()) == ["LICENSE.txt", "ffmpeg"] and here.program() == str(here.folder / "ffmpeg") and here.state()["here"]
+    here.remove()
+    linux_archive(tmp_path / "ffmpeg.zip.part", b"#!/bin/sh\nexit 1\n")
+    with pytest.raises(ValueError, match="NAS"):
+        here._unpack()
+    assert not here.program()
+
+
+def test_nothing_is_fetched_for_an_unknown_processor(tmp_path, monkeypatch):
+    monkeypatch.setenv("SHELF_SERVER", "1")
+    monkeypatch.setattr(component.os, "name", "posix")
+    monkeypatch.setattr(component.platform, "machine", lambda: "armv7l")
+    assert Component(tmp_path).build is None
+
+
 class Answers(io.BytesIO):
     def open(self, request, timeout):
         return self
@@ -207,8 +244,7 @@ class Answers(io.BytesIO):
 @pytest.mark.parametrize("data, good", [(b"the right one", True), (b"the wrong one", False), (b"the right one and more", False), (b"the right", False)])
 def test_only_the_file_with_the_checksum_is_taken(tmp_path, monkeypatch, data, good):
     here, right = Component(tmp_path / "data"), b"the right one"
-    monkeypatch.setattr(component, "SIZE", len(right))
-    monkeypatch.setattr(component, "SHA256", hashlib.sha256(right).hexdigest())
+    here.build = component.Build("x.zip", hashlib.sha256(right).hexdigest(), len(right))
     monkeypatch.setattr(component.urllib.request, "build_opener", lambda *a: Answers(data))
     monkeypatch.setattr(here, "_unpack", lambda: here.folder.mkdir())
     here._work()

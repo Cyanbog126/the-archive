@@ -127,7 +127,7 @@ function listenToPlayer(p) {
   });
   v.addEventListener('ratechange', () => showPlayerPick(box, 'speed', String(v.playbackRate), `${v.playbackRate}×`));  // also when he chose it in the menu of the video itself, which has others too
   v.addEventListener('play', () => { delete v.dataset.blocked; });
-  v.addEventListener('error', () => alertBox('播不了：檔案可能搬走了、不完整，或是瀏覽器不支援它的格式。' + (PHONE ? '可以到電腦上用別的播放器打開' : '可以打開資料夾，改用電腦上的播放器')));
+  v.addEventListener('error', () => alertBox('播不了：檔案可能搬走了、不完整，或是瀏覽器不支援它的格式。' + (SERVER ? '可以換一個瀏覽器試試' : PHONE ? '可以到電腦上用別的播放器打開' : '可以打開資料夾，改用電腦上的播放器')));
   v.addEventListener('loadedmetadata', () => {
     applyPlayerSpeed(p); applyPlayerSub(p);
     if (v.videoWidth > 0 && v.videoHeight > 0) box.style.setProperty('--shape', `${v.videoWidth} / ${v.videoHeight}`);

@@ -2,6 +2,7 @@
 folders of the user, and this is all it does: another name in the same folder, for the films that were ticked in the list, never in the place of
 another file. What it is about to do is written down first (data/renames.json), so that it can be taken back.
 """
+import errno
 import hashlib
 import json
 import os
@@ -16,6 +17,7 @@ from datetime import datetime
 from pathlib import Path, PurePath
 
 from . import names, pictures, subtitles
+from .config import server
 from .diskpaths import disk_path
 from .files import load_own, save_json
 from .library import Library
@@ -239,6 +241,8 @@ def _rename(move: Move, waits: tuple[float, ...]) -> None:
 def _says(error: OSError, move: Move) -> str:
     if isinstance(error, FileExistsError):
         return f"資料夾裡已經有 {move.new}"
+    if error.errno == errno.EROFS:
+        return "影片資料夾是唯讀的。要改名，先把 Docker 設定檔裡影片那一行最後的 :ro 拿掉" if server() else "這個硬碟是唯讀的"
     if isinstance(error, PermissionError):
         return f"{move.old} 正在使用中（是不是在播放或做種？），或是沒有權限改"
     return f"找不到 {move.old}" if isinstance(error, FileNotFoundError) else f"{move.old} 改不了：{error.strerror or error}"

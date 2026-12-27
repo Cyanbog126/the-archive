@@ -46,7 +46,7 @@ function startWeekly(how) {
       : left > 0 ? `<p class="note">還有 ${num(left)} 部沒查到，在「片庫 → 未查到」。</p>` : '';
     return [startCount(startFound(), '部查到了'), ask];
   }
-  return ['', `${said ? `<p class="job-error">${esc(said)}</p>` : ''}<p>檔名只看得出番號。片名、女優、標籤和封面，要靠 r18.dev 整理好的資料。下載後在電腦裡查。顯示網路封面和劇照時，瀏覽器會連到圖片網站，網址可能含作品識別碼。</p>
+  return ['', `${said ? `<p class="job-error">${esc(said)}</p>` : ''}<p>檔名只看得出番號。片名、女優、標籤和封面，要靠 r18.dev 整理好的資料。下載後在${PC}裡查。顯示網路封面和劇照時，瀏覽器會連到圖片網站，網址可能含作品識別碼。</p>
     ${startFound() ? `<p>有 ${num(startFound())} 部旁邊已經有現成的資料，其他的要靠它。</p>` : ''}<p class="note">約 270 MB，幾分鐘。硬碟要先空出 4 GB，完成後佔 0.7 GB。${ABOUT.data ? `<br>會存在程式的資料夾裡：${esc(ABOUT.data)}` : ''}</p>
     <div class="start-act">${get('')}<button class="ctl" type="button" data-start-skip="weekly">先跳過</button></div><p class="note">跳過的話，旁邊沒有 NFO 的片就只有番號。</p>`];
 }
@@ -56,7 +56,7 @@ function startPhone(how) {
   const away = '<p class="note">出門也想看的話，<button class="ctl link" type="button" data-go="help" data-topic="away">這裡有教學</button></p>';
   if (how === 'done') return [`${bad}<p>${phones.phones.map(p => esc(p.name)).join('、')} 連上了</p>${code}`, `${connect('再連一支手機', 'ctl link')}${away}`];
   if (how === 'skipped' && !code) return ['', `<p class="note">跳過了。${connect('現在連', 'ctl link')}</p>`];
-  return [`${bad}<p>掃 QR code 就能看，不用裝東西。電腦要開著${code ? '' : '，手機要連同一個 Wi-Fi'}。</p>${code}`,
+  return [`${bad}<p>掃 QR code 就能看，不用裝東西。${PC.trimStart()}要開著${code ? '' : '，手機要連同一個 Wi-Fi'}。</p>${code}`,
     `<div class="start-act">${code ? '' : connect('顯示 QR code', 'primary')}${how === 'skipped' ? '' : '<button class="ctl" type="button" data-start-skip="phone">先跳過</button>'}</div>${code ? away : ''}`];
 }
 const START_STEPS = [['選影片資料夾', startFolder], ['下載片名和封面資料', startWeekly], ['用手機看', startPhone]];

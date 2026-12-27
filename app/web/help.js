@@ -26,6 +26,27 @@ const awayHtml = () => `<p>在家裡，手機跟這台電腦連同一個 Wi-Fi �
     <li>用了好幾個月突然連不上：Tailscale 預設每 180 天要重新登入。在電腦和手機上各打開一次，要你登入就登入。</li></ul>
   <p class="note">不要改用分享器的「連接埠轉送」，那樣整個網際網路都碰得到這台電腦，而且連線沒有加密。</p>`;
 
+// The same for a NAS
+const NAS_AWAY = () => `<p>在家裡，手機連家裡的 Wi-Fi 就能看。出門以後要靠 <b>Tailscale</b>，它讓手機透過私人網路連回 NAS。</p>
+  <ol class="steps">
+    <li><h4>NAS 裝 Tailscale，登入</h4><p>群暉和威聯通的套件中心都找得到。</p></li>
+    <li><h4>手機也裝，登入<em>同一個帳號</em></h4><p>到 App Store 或 Play 商店找 Tailscale，打開後允許加入 VPN 設定。</p></li>
+    <li><h4>用 Tailscale 的位址打開這一頁，再掃 QR code</h4><p>在也裝了 Tailscale 的電腦上，把網址列的 IP 換成 NAS 在 Tailscale 裡的位址（100 開頭），登入後到${goTo('settings', '設定')}按「再連一支手機」。QR code 會用你正在用的位址。</p></li>
+  </ol><p class="note">不要改用分享器的「連接埠轉送」，那樣整個網際網路都碰得到這台 NAS，而且連線沒有加密。</p>`;
+const NAS_HELP = {
+  away: ['在外面也想看', NAS_AWAY],
+  scan: ['掃了 QR code，打不開', () => '<ul><li><b>手機要跟 NAS 連同一個網路</b>，不能是行動網路，也不能是給客人用的訪客網路。</li><li>NAS 有開防火牆的話，要放行 8770 和 8771。</li><li>Docker 設定檔裡的 <code>network_mode: host</code> 不要拿掉。</li></ul>'],
+  later: ['本來可以，後來打不開', () => `<ul><li>NAS 和這個程式都要開著。</li><li>NAS 的 IP 位址可能換了，回${goTo('settings', '設定')}再掃一次。在分享器裡幫 NAS 固定 IP，就不會再換。</li></ul>`],
+  play: ['按了播放，沒有畫面，或寫「播不了」', () => '<ul><li>檔案可能沒下載完，或是搬走了。</li><li>有些影片用的是比較新的格式（H.265），瀏覽器不一定能播，可以換手機或別的瀏覽器試試。</li></ul>'],
+  kind: ['沒有「播放」，只寫「瀏覽器播不了」', () => `<p>瀏覽器只播 <b>MP4</b>（<code>.mp4</code>、<code>.m4v</code>）。MKV 要先在${goTo('settings', '設定')}→「手機」下載播放元件，而且瀏覽器要支援。AVI、WMV 這些播不了。</p>`],
+  copies: ['同一部片有好幾個檔案', () => `<p>${copiesFilms().length ? goTo('copies', '多個版本') : '「片庫 → 多個版本」'}會把它們排在一起。按「改播這個」就換成播那一個。程式不會刪檔案，不要的請用 NAS 的檔案管理刪，刪完重新掃描。</p>`],
+  'long-path': null, blue: null,
+  shut: ['網頁打不開', () => '<ul><li>到 NAS 的 Docker 頁面，看這個程式是不是在執行。停了的話，打開它的紀錄，最後一行會寫原因。</li><li>要用 NAS 的 IP 位址打開，像 <code>http://192.168.1.50:8770</code>，不能用名稱。</li></ul>'],
+  nopass: ['忘記管理密碼', () => '<p>看 Docker 設定檔（compose.yaml）裡的 <code>SHELF_PASSWORD</code>。想換就改掉它，再重新建立這個程式。</p>'],
+  safe2: ['改名時說不能寫入', () => '<p>影片資料夾預設是唯讀的。要用改名，把 Docker 設定檔裡影片那一行最後的 <code>:ro</code> 拿掉，再重新建立這個程式。<code>user</code> 填的帳號也要有寫入的權限。</p>'],
+  update: ['換新版', () => `<p>在 NAS 的 Docker 頁面，停止這個專案，重新下載映像檔，再重新建立。會用指令的話，在設定檔的資料夾執行 <code>docker compose pull</code> 和 <code>docker compose up -d</code>。</p><p>設定、評分、看到哪裡都在 <code>data</code> 資料夾，不會不見。${ABOUT.program ? `現在這個是 ${esc(ABOUT.program)}。` : ''}</p>`],
+  move: ['備份、換機器、解除安裝', () => '<p>設定、評分、看到哪裡，全部在 Docker 設定檔指定的 <code>data</code> 資料夾裡，備份它就好。不想用了，刪掉這個程式和那個資料夾，影片不會受影響。</p><p><code>data</code> 裡有 OpenList 的令牌，沒有加密，不要傳給別人。</p>'],
+};
 const HELP = [
   ['手機', [
     ['away', '在外面也想看', awayHtml],
@@ -40,8 +61,8 @@ const HELP = [
     ['play', '按了播放，沒有畫面，或寫「播不了」', () => '<ul><li>檔案可能沒下載完，或是搬走了。</li><li>有些 MP4 用的是比較新的格式（H.265），瀏覽器不一定能播。按「打開資料夾」，用電腦上的播放器開。</li></ul>'],
     ['parts', '為什麼會少一段？', () => '<p>例如只有 CD1 和 CD3，播放器會保留原來的編號。先確認 CD2 在同一個資料夾、檔名一致，再重新掃描。整部和 CD1 放在一起時會分成兩個版本。只有數字的分段，如果每個檔案都接近已知的整部片長，也會分開列。</p>'],
     ['kind', '沒有「播放」，只有「用播放器開」', () => '<p>電腦的瀏覽器只播 <b>MP4</b>（<code>.mp4</code>、<code>.m4v</code>），其他格式會叫出電腦自己的播放器。</p>'],
-    ['mkv', '手機寫「MKV，手機播不了」', () => `<ul><li>在電腦的${goTo('settings', '設定')}→「手機」按「下載播放元件」，裝好後手機重新整理，就會出現「播放」。</li>
-      <li>播放時由電腦邊播邊換成手機看得懂的格式，畫質不變，影片檔不會改，也不會多存一份。</li><li>畫面要是 H.264 或 H.265。MKV 裡面包的字幕不會顯示，要另外放成檔案；有好幾條聲音時播第一條。</li>
+    ['mkv', '手機寫「MKV，手機播不了」', () => `<ul><li>在${SERVER ? '' : '電腦的'}${goTo('settings', '設定')}→「手機」按「下載播放元件」，裝好後手機重新整理，就會出現「播放」。</li>
+      <li>播放時由${PC}邊播邊換成手機看得懂的格式，畫質不變，影片檔不會改，也不會多存一份。</li><li>畫面要是 H.264 或 H.265。MKV 裡面包的字幕不會顯示，要另外放成檔案；有好幾條聲音時播第一條。</li>
       <li>AVI、WMV 這些手機還是播不了。</li></ul>`],
     ['start', '沒有從上次的地方接著播', () => '<p>看超過 30 秒，而且離片尾還有 1 分鐘以上，才會接著播。分成好幾段的片，播完一段後，五秒沒有操作就會自己播下一段。不想接著看就按「取消」。</p>'],
     ['subs', '沒有字幕', () => `<p>字幕要跟影片放在同一個資料夾，檔名開頭也要一樣，像 <code>ABC-123.mp4</code> 配 <code>ABC-123.srt</code>。<code>.srt</code>、<code>.ass</code>、<code>.vtt</code> 都可以。放好後到${goTo('settings', '設定')}按「重新掃描」。</p>
@@ -72,6 +93,11 @@ const HELP = [
     ['move', '備份、換電腦、解除安裝', () => '<p>設定、評分、看到哪裡，全部在程式資料夾的 <code>data</code> 裡，換電腦請保留它，OpenList 可能需要重新連接。不想用了，把整個資料夾刪掉，影片不會受影響。</p><p><code>data</code> 裡有 OpenList 的令牌，不要傳給別人。另請在電腦和手機清除片庫網址的網站資料。</p>'],
   ]],
 ];
+if (SERVER) for (const part of HELP) {
+  if (part[0] === '改名和下載') part[1].splice(1, 0, ['safe2', '', '']);
+  if (part[0] === '程式') part[1].splice(2, 0, ['nopass', '', '']);
+  part[1] = part[1].filter(([id]) => NAS_HELP[id] !== null).map(row => NAS_HELP[row[0]] ? [row[0], ...NAS_HELP[row[0]]] : row);
+}
 const helpShown = () => helpAt || (HELP_WIDE.matches ? HELP[0][1][0][0] : '');
 R.help = () => {
   askPhones();

@@ -1,0 +1,19 @@
+# The ArchiVe 的 Docker 設定檔。要改的有三個地方，說明在 docs/nas.md
+services:
+  the-archive:
+    image: ghcr.io/cyanbog126/the-archive:latest
+    container_name: the-archive
+    user: "1000:1000"            # ① 你在 NAS 上的帳號編號。群暉第一個帳號通常是 1026:100
+    environment:
+      SHELF_PASSWORD: ""         # ② 自己想一個密碼，至少 8 個字，放在引號裡
+      TZ: Asia/Taipei
+    volumes:
+      - ./data:/data             # 設定和觀看紀錄。先在這個檔案旁邊建一個 data 資料夾
+      - /volume1/影片:/media/影片:ro   # ③ 冒號前面換成你放影片的資料夾。:ro 是唯讀，要用「改名」才拿掉
+    network_mode: host           # 手機要靠它才連得上，不要拿掉
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]

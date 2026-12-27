@@ -117,7 +117,7 @@ const openlistPicker = () => pickerHtml('openlist', openlist?.folder ? '換一�
 function openlistHtml() {
   if (!openlist) return '<p class="note">讀取中…</p>';
   const { address, connected, tool, folder, tools, error } = openlist;
-  if (!connected) return `${error ? `<p class="job-error">${esc(error)}</p>` : ''}<form class="openlist"><label>網址<input name="address" value="${esc(address || 'http://127.0.0.1:5244')}" autocomplete="off" spellcheck="false"></label>
+  if (!connected) return `${error ? `<p class="job-error">${esc(error)}</p>` : ''}<form class="openlist"><label>網址<input name="address" value="${esc(address || (SERVER ? '' : 'http://127.0.0.1:5244'))}"${SERVER ? ' placeholder="http://192.168.1.50:5244"' : ''} autocomplete="off" spellcheck="false"></label>
     <label>金鑰<input name="key" type="password" autocomplete="off" placeholder="OpenList 的「设置 → 其他」最下面的令牌"></label><button class="primary" type="submit">連接</button></form>`;
   const names = [...new Set([...tools, tool].filter(Boolean))];
   return `${error ? `<p class="job-error">${esc(error)}</p>` : ''}<dl class="set-list"><dt>OpenList</dt><dd><span>${esc(address)}</span><button class="ctl" type="button" data-openlist-forget="1">中斷連接</button></dd>

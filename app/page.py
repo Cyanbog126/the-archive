@@ -186,6 +186,11 @@ def pairing() -> str:
     return (WEB / "pair.html").read_text(encoding="utf-8").replace("__NAME__", NAME)
 
 
+def login() -> str:
+    """What the owner sees before the password, when the program runs on a NAS."""
+    return (WEB / "login.html").read_text(encoding="utf-8").replace("__NAME__", NAME)
+
+
 def template() -> str:
     """template.html with the styles and scripts put in. Fails when one is missing or could end its element early."""
     html = (WEB / "template.html").read_text(encoding="utf-8")

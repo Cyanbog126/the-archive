@@ -62,6 +62,10 @@ class Handler(BaseHTTPRequestHandler):
         """The names this server goes by."""
         raise NotImplementedError
 
+    def forbidden(self) -> bytes:
+        """What somebody reads who may not even ask."""
+        return b"forbidden"
+
     def shown(self) -> Page:
         raise NotImplementedError
 
@@ -103,7 +107,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         if not self._allowed():
-            return self._send(403, b"forbidden", "text/plain")
+            return self._send(403, self.forbidden(), "text/plain; charset=utf-8")
         self._answer(self._get)
 
     def _get(self) -> None:

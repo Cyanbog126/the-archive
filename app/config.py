@@ -12,6 +12,11 @@ PORT = 8770
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def server() -> bool:
+    """Whether it runs on a NAS or another computer without a screen, in Docker: its page is opened from other computers, after a password (remote.py)."""
+    return os.environ.get("SHELF_SERVER") == "1"
+
+
 def data_folder() -> Path:
     """Everything this program writes. SHELF_DATA puts it somewhere else."""
     return Path(os.environ.get("SHELF_DATA") or ROOT / "data")

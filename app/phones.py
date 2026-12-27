@@ -11,8 +11,9 @@ import threading
 import time
 from dataclasses import asdict, dataclass
 from datetime import datetime
+from email.message import Message
 
-from . import page, qr
+from . import config, page, qr
 from .downloads import Downloads
 from .files import load_own, save_json
 from .library import Library, Page
@@ -25,7 +26,6 @@ KEY_SECONDS = 600
 DIGITS, TRIES = 6, 5  # a number to type where nothing can be scanned, and how many wrong ones make it worthless
 SHUT_SECONDS = .2  # how long shutting the door may take
 COOKIE, COOKIE_SECONDS = "shelf-phone", 400 * 24 * 3600  # browsers keep none for longer
-MINE = re.compile(rf"(?:^|;) ?{COOKIE}=([\w-]+)")  # other programs at the same address may have set cookies of their own
 MOST_PHONES = 20
 KINDS = ("iPhone", "iPad", "Android", "Windows", "Mac")
 SHARED = ipaddress.ip_network("100.64.0.0/10")  # used inside a provider or a VPN such as Tailscale, never on the internet
@@ -46,6 +46,20 @@ def near(address: str) -> bool:
     """Whether this address belongs to a private network, so that nobody on the internet can have it."""
     ip = ipaddress.ip_address(address)
     return ip.is_private or ip in SHARED
+
+
+def by_number(host: str, client: str) -> tuple[str, ...]:
+    """On a NAS: any address of a private network it was called by, whatever stands between. Docker and Tailscale open a connection of their own to us, so the address of our end of it
+    is not the one the browser knows. A name is refused as everywhere: whoever points one at this computer gets nothing."""
+    try:
+        return (host,) if near(client) and near(host.partition(":")[0]) else ()
+    except ValueError:
+        return ()
+
+
+def cookie_in(headers: Message, name: str) -> str:
+    said = re.search(rf"(?:^|;) ?{name}=([\w-]+)", headers.get("Cookie", ""))  # other programs at the same address may have set cookies of their own
+    return said[1] if said else ""
 
 
 def reaches_out(address: str) -> bool:
@@ -107,11 +121,11 @@ class Door:
     def _waits(self) -> bool:
         return self._good() and not any(self._came)
 
-    def status(self) -> dict:
-        """For the settings page. The code and the number are there as long as they are good."""
+    def status(self, also: str = "") -> dict:
+        """For the settings page. The code and the number are there as long as they are good. also: an address that is known to work."""
         with self._lock:
             server, key, number, waits = self.server, self._key, self._number, self._waits()
-        ours = addresses()
+        ours = list(dict.fromkeys([*([also] if also and not also.startswith("127.") else []), *addresses()]))
         links = [{"address": f"{a}:{server.server_port}", "away": reaches_out(a), **qr.svg(f"http://{a}:{server.server_port}/#{key}")} for a in ours] if waits else []
         return {"on": bool(server), "error": self.error, "waiting": waits, "links": links, "number": number if waits else "", "away": any(map(reaches_out, ours)),
                 "phones": [{"id": p.id, "name": p.name, "since": p.since} for p in self.phones]}
@@ -190,21 +204,11 @@ class Door:
         return bool(self.server and token) and _hash(token) in {p.secret for p in self.phones}
 
 
-class PhoneHandler(Handler):
-    door: Door
-
-    def hosts(self) -> tuple[str, ...]:
-        """The number it was called by, and no name: whoever points a name at this computer gets nothing."""
-        return (f"{self.connection.getsockname()[0]}:{self.server.server_port}",) if near(self.client_address[0]) else ()
-
-    def shown(self) -> Page:
-        return self.library.phone_page()
-
-    def status(self) -> dict:
-        return {"state": "idle", "version": self.shown().version, "films": len(self.library.films)}
+class InNetwork(Handler):
+    """What every page has to mind that is not opened on the computer itself."""
 
     def handle_one_request(self) -> None:
-        """Phones try https first. Hanging up makes them go on with http at once, instead of waiting for each other."""
+        """Browsers try https first. Hanging up makes them go on with http at once, instead of waiting for each other."""
         try:
             first = self.rfile.peek(1)[:1]
         except (TimeoutError, ConnectionError):
@@ -214,9 +218,24 @@ class PhoneHandler(Handler):
             return
         super().handle_one_request()
 
+
+class PhoneHandler(InNetwork):
+    door: Door
+
+    def hosts(self) -> tuple[str, ...]:
+        """The number it was called by, and no name: whoever points a name at this computer gets nothing."""
+        if config.server():
+            return by_number(self.headers.get("Host", ""), self.client_address[0])
+        return (f"{self.connection.getsockname()[0]}:{self.server.server_port}",) if near(self.client_address[0]) else ()
+
+    def shown(self) -> Page:
+        return self.library.phone_page()
+
+    def status(self) -> dict:
+        return {"state": "idle", "version": self.shown().version, "films": len(self.library.films)}
+
     def _token(self) -> str:
-        said = MINE.search(self.headers.get("Cookie", ""))
-        return said[1] if said else ""
+        return cookie_in(self.headers, COOKIE)
 
     def _known(self) -> bool:
         return self.door.knows(self._token())

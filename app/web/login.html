@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>__NAME__</title>
+<link rel="icon" href="data:,">
+<style>
+:root { color-scheme: dark; }
+body { display: grid; place-content: center; min-height: 100dvh; margin: 0; padding: 0 28px; box-sizing: border-box; background: #0f1115; color: #eceef2;
+  font: 17px/1.7 -apple-system, "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; }
+h1 { margin: 0 0 8px; font-size: 22px; font-weight: 600; }
+p { max-width: 24em; margin: 0 0 20px; color: #a9b0bd; }
+form { display: flex; gap: 10px; }
+input, button { min-height: 48px; box-sizing: border-box; border: 0; border-radius: 10px; font: inherit; }
+input { flex: 1; min-width: 0; max-width: 16em; padding: 0 16px; background: #23262e; color: inherit; }
+button { padding: 0 22px; background: #ff5c7a; color: #1a0a0e; font-weight: 600; }
+button:disabled { opacity: .6; }
+</style>
+</head>
+<body>
+<main><h1>__NAME__</h1><p id="say" role="status">輸入管理密碼。忘記的話，看 Docker 設定檔裡的 SHELF_PASSWORD。</p>
+<form><input name="username" value="owner" autocomplete="username" hidden><input name="password" type="password" autocomplete="current-password" placeholder="密碼" aria-label="密碼" required autofocus><button>登入</button></form></main>
+<script>
+const say = document.getElementById('say'), form = document.querySelector('form'), press = form.querySelector('button');
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  press.disabled = true;
+  try {
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Shelf': '1' }, body: JSON.stringify({ password: form.password.value }) });
+    if (r.ok) { location.reload(); return; }
+    say.textContent = (await r.json()).error;
+    form.password.select();
+  } catch { say.textContent = '連不到程式。它是不是停了？'; }
+  press.disabled = false;
+});
+</script>
+</body>
+</html>
