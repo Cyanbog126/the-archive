@@ -17,6 +17,11 @@ def server() -> bool:
     return os.environ.get("SHELF_SERVER") == "1"
 
 
+def says(text: str) -> str:
+    """Words that send somebody to the computer. On a NAS that is the page behind the password, wherever he opens it."""
+    return text.replace("電腦", "管理頁") if server() else text
+
+
 def data_folder() -> Path:
     """Everything this program writes. SHELF_DATA puts it somewhere else."""
     return Path(os.environ.get("SHELF_DATA") or ROOT / "data")

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 from .component import QUIET, Component
+from .config import says
 from .diskpaths import disk_path
 from .measure import Index, index
 
@@ -356,7 +357,7 @@ class Streams:
         """What there is to know before it plays. ValueError with words for the user when it cannot."""
         program = self.component.program()
         if not program:
-            raise ValueError("要在手機上播 MKV，先到電腦的「設定 → 手機」下載播放元件")
+            raise ValueError(says("要在手機上播 MKV，先到電腦的「設定 → 手機」下載播放元件"))
         film = index(path)
         if not film:
             raise ValueError("這個 MKV 沒有索引，或是不完整，手機播不了。可以到電腦上用播放器打開")

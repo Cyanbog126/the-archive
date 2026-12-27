@@ -47,7 +47,7 @@ function keepWatch(code, entry) {
 function saveWatch(code, action, fields) {
   // Keep pause, close and manual toggles in the same order the player sent them.
   watchPending = watchPending.then(async () => {
-    const [r, j] = await askWatch({ method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-Shelf': '1' },
+    const [r, j] = await askWatch({ method: 'POST', keepalive: true, headers: HEADERS,
       body: JSON.stringify({ code, action, ...fields }) });
     if (r.ok && j?.ok) { keepWatch(code, j.entry); return j; }
     return { ...(j && typeof j === 'object' ? j : {}), ok: false };

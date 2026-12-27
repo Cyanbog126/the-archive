@@ -3,8 +3,13 @@ import errno
 import re
 
 from app import rename
-from test_first_start import data, look
-from test_outing import needs_node
+from test_first_start import data
+from test_outing import needs_node, run_page
+
+
+def look(js: str, shown: dict, key: str = "abc"):
+    """key: what logging in has left in the browser"""
+    return run_page(f"job = {{ state: 'idle', version: 1 }}; console.log(JSON.stringify({js}));", shown, {"shelf-key": key} if key else {})
 
 
 def on_a_nas(films: int = 3) -> dict:
@@ -52,3 +57,14 @@ def test_a_folder_that_is_only_for_reading(monkeypatch):
     assert "唯讀" in rename._says(error, move) and "Docker" not in rename._says(error, move)
     monkeypatch.setenv("SHELF_SERVER", "1")
     assert ":ro" in rename._says(error, move)
+
+
+@needs_node
+def test_the_page_shows_its_key_and_a_phone_has_none():
+    send = "(() => { const at = {}; for (const [k, v] of Object.entries(HEADERS)) at[k] = v; return at; })()"
+    assert look(send, on_a_nas())["X-Shelf-Key"] == "abc" and "X-Shelf-Key" not in look(send, data(3))
+    assert look("[location.gone || '']", on_a_nas(), "") == ["/login"] and look("[location.gone || '']", on_a_nas()) == look("[location.gone || '']", data(3), "") == [""]
+    phone = data(3)
+    phone["about"] = {"phone": True, "server": True}
+    headers, links, words = look(f"[{send}, R.links ? (linksOn = false, R.links()) : '', DESK]", phone)
+    assert "X-Shelf-Key" not in headers and words == "管理頁" and "電腦" not in links

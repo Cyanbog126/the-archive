@@ -57,12 +57,19 @@ const lazyOut = () => isOuting() ? ' loading="lazy"' : '';
 const face = (n, photo) => `<div class="face" style="${tone(n)}">${esc((n || '?')[0])}${photo ? `<img loading="lazy" src="${esc(photo)}" alt="" onerror="this.remove()">` : ''}</div>`;
 const SERVER = !!D.about?.server, PC = SERVER ? ' NAS ' : '電腦';  // the program runs on a NAS (remote.py): there is no screen on which it could open anything
 const PHONE = !!D.about?.phone;  // this page is on a phone: it looks, plays and marks, everything else is done at the computer
+const DESK = SERVER ? '管理頁' : '電腦';  // where the settings are, as a phone is told
 // Every change goes to the server. The header keeps other web pages from sending one: a browser asks first before it adds it.
 const HEADERS = { 'Content-Type': 'application/json', 'X-Shelf': '1' };
+if (SERVER && !PHONE) {  // the cookie alone does nothing there, see remote.py
+  const key = () => { try { return localStorage.getItem('shelf-key') || ''; } catch { return ''; } };
+  Object.defineProperty(HEADERS, 'X-Shelf-Key', { enumerable: true, get: key });  // read anew each time: he may have logged in again in another tab
+  if (!key()) location.replace('/login');
+}
 const HTTP_SAYS = { 400: '內容不對', 403: '沒有權限', 404: '找不到', 409: '另一件事還沒做完' };
 async function ask(path, body, options = {}) {  // -> { said } or { error }; neither when it was called off
   try {
     const r = await fetch(path, { method: 'POST', headers: HEADERS, body: JSON.stringify(body), ...options });
+    if (r.status === 401) location.href = '/login';
     const said = await r.json().catch(() => null);
     return r.ok && said ? { said } : { error: said?.error || HTTP_SAYS[r.status] || `沒有成功（${r.status}）` };
   } catch (e) {

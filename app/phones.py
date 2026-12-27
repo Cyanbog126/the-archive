@@ -9,6 +9,7 @@ import secrets
 import socket
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from email.message import Message
@@ -27,6 +28,9 @@ DIGITS, TRIES = 6, 5  # a number to type where nothing can be scanned, and how m
 SHUT_SECONDS = .2  # how long shutting the door may take
 COOKIE, COOKIE_SECONDS = "shelf-phone", 400 * 24 * 3600  # browsers keep none for longer
 MOST_PHONES = 20
+MOST_COOKIES = 5  # of one name
+MOST_PAIRING = 1 << 10  # bytes
+AGAIN_SECONDS = 120
 KINDS = ("iPhone", "iPad", "Android", "Windows", "Mac")
 SHARED = ipaddress.ip_network("100.64.0.0/10")  # used inside a provider or a VPN such as Tailscale, never on the internet
 FAR = ("192.0.2.1", "192.168.254.254", "10.254.254.254", "172.31.254.254", "100.100.100.100")  # one on the internet, one of each kind of private network, Tailscale
@@ -51,15 +55,16 @@ def near(address: str) -> bool:
 def by_number(host: str, client: str) -> tuple[str, ...]:
     """On a NAS: any address of a private network it was called by, whatever stands between. Docker and Tailscale open a connection of their own to us, so the address of our end of it
     is not the one the browser knows. A name is refused as everywhere: whoever points one at this computer gets nothing."""
+    said = re.fullmatch(r"([\d.]+)(?::\d{1,5})?", host, re.A)
     try:
-        return (host,) if near(client) and near(host.partition(":")[0]) else ()
+        return (host,) if said and near(client) and near(said[1]) else ()
     except ValueError:
         return ()
 
 
-def cookie_in(headers: Message, name: str) -> str:
-    said = re.search(rf"(?:^|;) ?{name}=([\w-]+)", headers.get("Cookie", ""))  # other programs at the same address may have set cookies of their own
-    return said[1] if said else ""
+def cookie_in(headers: Message, name: str, good: Callable[[str], bool]) -> str:
+    """What our cookie holds. Other programs at the same address may have set cookies of their own, even with this name: the one that is good counts."""
+    return next((token for token in re.findall(rf"(?:^|;) ?{name}=([\w-]+)", headers.get("Cookie", ""))[:MOST_COOKIES] if good(token)), "")
 
 
 def reaches_out(address: str) -> bool:
@@ -125,7 +130,7 @@ class Door:
         """For the settings page. The code and the number are there as long as they are good. also: an address that is known to work."""
         with self._lock:
             server, key, number, waits = self.server, self._key, self._number, self._waits()
-        ours = list(dict.fromkeys([*([also] if also and not also.startswith("127.") else []), *addresses()]))
+        ours = list(dict.fromkeys([*([also] if also and not also.startswith(("0.", "127.", "169.254.")) else []), *addresses()]))
         links = [{"address": f"{a}:{server.server_port}", "away": reaches_out(a), **qr.svg(f"http://{a}:{server.server_port}/#{key}")} for a in ours] if waits else []
         return {"on": bool(server), "error": self.error, "waiting": waits, "links": links, "number": number if waits else "", "away": any(map(reaches_out, ours)),
                 "phones": [{"id": p.id, "name": p.name, "since": p.since} for p in self.phones]}
@@ -189,6 +194,8 @@ class Door:
             scanned, typed = [hmac.compare_digest(key.encode(), right.encode()) for right in (self._key, self._number)]
             if any(self._came):
                 first, token = self._came
+                if config.server():
+                    self._tries -= 1
                 return token if scanned and address == first and self.knows(token) else ""
             if not (scanned or typed):
                 self._tries -= 1
@@ -198,6 +205,8 @@ class Door:
             name = next((kind for kind in KINDS if kind in agent), "手機")
             self.phones = (*self.phones, Phone(secrets.token_hex(4), name, f"{datetime.now():%Y-%m-%d}", _hash(token)))[-MOST_PHONES:]
             self._save()
+            if config.server():  # behind Docker or Tailscale every phone may come from the same address, so it says little: once more, and soon
+                self._until, self._tries = min(self._until, time.monotonic() + AGAIN_SECONDS), 1
             return token
 
     def knows(self, token: str) -> bool:
@@ -235,7 +244,7 @@ class PhoneHandler(InNetwork):
         return {"state": "idle", "version": self.shown().version, "films": len(self.library.films)}
 
     def _token(self) -> str:
-        return cookie_in(self.headers, COOKIE)
+        return cookie_in(self.headers, COOKIE, self.door.knows)
 
     def _known(self) -> bool:
         return self.door.knows(self._token())
@@ -248,10 +257,10 @@ class PhoneHandler(InNetwork):
             if path == "/api/links":
                 state = self.downloads.state()
                 rows = [{key: row[key] for key in ("id", "code", "moves", "state", "part")} for row in state["rows"]]
-                return self._json({"on": state["on"], "rows": rows, "error": "請在電腦確認下載狀態" if state["error"] else ""})
+                return self._json({"on": state["on"], "rows": rows, "error": config.says("請在電腦確認下載狀態") if state["error"] else ""})
             return super()._get()
         if self.path.partition("?")[0] != "/":
-            raise Refused(403, STRANGER)
+            raise Refused(403, config.says(STRANGER))
         self._send(200, page.pairing().encode(), HTML, ALONE)
 
     def _page(self, extra: dict[str, str] | None = None) -> None:
@@ -266,20 +275,20 @@ class PhoneHandler(InNetwork):
         try:
             return super()._send_link(wish)
         except ValueError as error:
-            raise Refused(400, "送出未確認，請先在電腦檢查 OpenList") from error
+            raise Refused(400, config.says("送出未確認，請先在電腦檢查 OpenList")) from error
 
     def _post(self) -> None:
         if self.path == "/api/pair":
             return self._pair()
         if not self._known():
             self.close_connection = True  # its words stay unread
-            raise Refused(403, STRANGER)
+            raise Refused(403, config.says(STRANGER))
         super()._post()
 
     def _pair(self) -> None:
-        token = self.door.enter(text_of(self._wish(), "key"), self.headers.get("User-Agent", ""), self.client_address[0])
+        token = self.door.enter(text_of(self._wish(MOST_PAIRING), "key"), self.headers.get("User-Agent", ""), self.client_address[0])
         if not token:
-            raise Refused(403, "不對，或是已經用過、超過 10 分鐘了。請在電腦上換一個新的 QR code。")
+            raise Refused(403, config.says("不對，或是已經用過、超過 10 分鐘了。請在電腦上換一個新的 QR code。"))
         self._json({"ok": True}, extra={"Set-Cookie": _cookie(token)})
 
 

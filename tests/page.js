@@ -93,7 +93,7 @@ const BROWSER = (() => {
       const set = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
       set('localStorage', { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } });
       set('history', { state, pushState() {}, replaceState(s) { this.state = s; }, go() {}, back() {} });
-      set('location', { protocol: 'http:', hostname: '127.0.0.1', reload() {} });
+      set('location', { protocol: 'http:', hostname: '127.0.0.1', reload() {}, replace(to) { this.gone = to; } });
       set('window', { addEventListener() {}, scrollTo() {}, scrollY: 0, innerHeight: 900 });
       set('ResizeObserver', class { observe() {} });
       set('getComputedStyle', () => ({ position: 'static' }));

@@ -12,6 +12,8 @@ from .library import Library
 from .phones import Door
 from .watch import Watch
 
+CLOSE_SECONDS = 8  # Docker ends it after ten
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="app", description=config.NAME)
@@ -25,6 +27,9 @@ def main() -> int:
     data = config.data_folder()
     try:
         data.mkdir(parents=True, exist_ok=True)
+        if config.server():  # better now than when he has typed the password
+            (data / ".try").write_text("", encoding="utf-8")
+            (data / ".try").unlink()
         gate = remote.Gate(data, os.environ.get("SHELF_PASSWORD", "")) if config.server() else None
     except ValueError as error:  # no password
         print(error, file=sys.stderr, flush=True)
@@ -40,7 +45,7 @@ def main() -> int:
     try:
         server = remote.serve(library, watch, downloads, door, wish.port, gate) if gate else serve(library, watch, downloads, door, wish.port)
     except OSError as error:
-        print(f"{address} 已經有人在用了（{error}）。這個程式可能已經開著。", file=sys.stderr)
+        print(f"{f'連接埠 {wish.port}' if gate else address} 已經有人在用了（{error}）。這個程式可能已經開著。", file=sys.stderr)
         if not wish.no_browser:
             webbrowser.open(address)
         return 1
@@ -50,7 +55,7 @@ def main() -> int:
     if door.wanted:
         door.open()
     phones = door.error or ("手機可以連線。" if door.server else "")
-    print(f"{config.NAME} {config.VERSION}：用瀏覽器打開 http://這台的 IP 位址:{wish.port}，輸入設定檔裡的密碼。" if gate else
+    print(f"{config.NAME} {config.VERSION}：用瀏覽器打開 http://這台的 IP 位址:{wish.port}，輸入設定檔裡的密碼。{phones}" if gate else
           f"{config.NAME}：{address}\n這個視窗開著，網頁才能用；關掉視窗就會停。{phones}", flush=True)
     if not wish.no_browser:
         webbrowser.open(address)
@@ -60,6 +65,7 @@ def main() -> int:
         pass
     finally:
         door.streams.stop()
+        library.close(CLOSE_SECONDS)
     return 0
 
 

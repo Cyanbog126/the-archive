@@ -6,6 +6,7 @@ import os
 import platform
 import sys
 import threading
+import time
 import traceback
 from collections import defaultdict
 from collections.abc import Callable
@@ -77,7 +78,7 @@ class Library:
         self._for_phone: tuple[dict, Page] | None = None
         self.lock = threading.RLock()  # for what follows
         self.job = {"state": "idle", "files": 0, "done": 0, "total": 0, "error": ""}
-        self.again = self.scan_wanted = False
+        self.again = self.scan_wanted = self.closing = False
         self.fetching = {"state": "", "done": 0, "total": 0, "said": ""}  # the weekly file of r18.dev; people can go on meanwhile
         self.arriving: Callable[[], tuple[str, ...]] = tuple  # files that are only partly there; downloads.py knows of them
         self.result = self._scoped(self.result, self.settings.folders)
@@ -325,6 +326,12 @@ class Library:
             self.scan_wanted = True
             self.job = {**self.job, "state": state, "files": 0, "done": 0, "total": 0, "error": ""}
         threading.Thread(target=self._run, args=(act,), name=state, daemon=True).start()
+
+    def close(self, seconds: float) -> None:
+        """The program ends. Films that are getting other names are not left half way."""
+        self.closing, until = True, time.monotonic() + seconds
+        while self.job["state"] == "rename" and time.monotonic() < until:
+            time.sleep(.05)
 
     def renamed(self, code: str, names: dict[str, str]) -> None:
         """Files of a film have another name now, old path -> new path. It goes on playing, nothing is read again, and what the user said about a file

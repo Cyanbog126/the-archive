@@ -278,7 +278,7 @@ function renderLibrary() {
 R.library = renderLibrary;
 // Nothing to show yet: what to do about it
 function libWelcome() {
-  if (PHONE) return '<div class="empty welcome"><h2>片庫還是空的</h2><p>在電腦上選好影片資料夾、掃描完，這裡就會出現。</p></div>';
+  if (PHONE) return `<div class="empty welcome"><h2>片庫還是空的</h2><p>在${DESK}選好影片資料夾、掃描完，這裡就會出現。</p></div>`;
   const none = !(D.about?.folders || []).length;
   return `<div class="empty welcome"><h2>${none ? '還沒有片庫' : '資料夾裡還沒找到影片'}</h2><p>${none ? '選你放影片的資料夾，程式會認出番號，補上封面、書背、女優和標籤。掃描只看，不會動到任何檔案。' : '看看設定裡的資料夾對不對，再掃描一次。認不出番號的檔案在「未查到」。'}</p>
     <button class="primary" type="button" data-go="${none ? 'start' : 'settings'}">${none ? '開始用' : '打開設定'}</button></div>`;

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from app import folders, remote, update
+from app import folders, page, phones, remote, update
 from app.desk import Desk
 from app.downloads import Downloads
 from app.library import Library
@@ -52,7 +52,8 @@ def owner(nas):
     status, body, headers = nas.log_in()
     cookie = headers["Set-Cookie"]
     assert status == 200 and "HttpOnly" in cookie and "SameSite=Lax" in cookie
-    nas.mine = {**nas.head, "Cookie": cookie.partition(";")[0]}
+    nas.stolen = {**nas.head, "Cookie": cookie.partition(";")[0]}  # what another program at the same address gets to see
+    nas.mine = {**nas.stolen, remote.KEY: json.loads(body)["key"]}
     nas.get = lambda path, **more: nas("GET", path, None, {**nas.mine, **more})
     nas.act = lambda path, body: (lambda r: (r[0], json.loads(r[1])))(nas("POST", path, body, nas.mine))
     return nas
@@ -65,7 +66,7 @@ def test_a_stranger_sees_only_the_first_page(nas, cookie):
     for path in ("/api/status", "/api/watch", "/api/phones", "/api/openlist", "/api/rename", "/api/component", "/api/links", "/video/ABC-123/1.mp4", "/stream/DUNE-007/1/0123abcd/list.m3u8",
                  "/picture/ABC-123/cover", "/subs/ABC-123/1.vtt", "/comic/scene-1.webp", "/?x", "/nothing"):
         status, body, _ = nas("GET", path, None, {**nas.head, **cookie})
-        assert b"ABC-123" not in body and (status == 403 or path == "/?x"), path
+        assert b"ABC-123" not in body and (status == 401 or path == "/?x"), path
 
 
 def test_no_act_works_without_the_password(nas):
@@ -73,7 +74,7 @@ def test_no_act_works_without_the_password(nas):
     acts = {*object.__new__(type("Bound", (Desk,), {"library": nas.library})).acts(), *object.__new__(Handler).acts(), "/api/logout"}
     assert len(acts) > 20
     for path in acts:
-        assert nas("POST", path, {"act": "connect", "folders": [], "code": "ABC-123", "at": ""}, nas.head)[0] == 403, path
+        assert nas("POST", path, {"act": "connect", "folders": [], "code": "ABC-123", "at": ""}, nas.head)[0] == 401, path
     assert nas.library.settings == before and nas.door.server is None
 
 
@@ -102,26 +103,120 @@ def test_a_right_one_forgives_the_wrong_ones(nas):
         assert nas.log_in()[0] == 200
 
 
+def test_each_address_waits_for_itself_and_longer_every_time(data, monkeypatch, capsys):
+    data.mkdir()
+    now, gate = [1000.0], Gate(data, PASSWORD)
+    monkeypatch.setattr(remote.time, "monotonic", lambda: now[0])
+
+    def said(password, address):
+        try:
+            return bool(gate.enter(password, address))
+        except remote.Refused as refused:
+            return refused.args
+    for seconds in (60, 120, 240, 480, 900, 900):
+        assert [said("no", "192.168.1.66")[0] for _ in range(remote.TRIES)] == [403] * remote.TRIES
+        assert said(PASSWORD, "192.168.1.66") == (429, f"輸入錯太多次了，請等 {seconds // 60} 分鐘再試")
+        now[0] += seconds - 1
+        assert said(PASSWORD, "192.168.1.66")[0] == 429
+        assert said(PASSWORD, "192.168.1.9") is True  # the owner is not kept out by somebody else
+        now[0] += 2
+    assert "192.168.1.66 輸入錯 30 次" in capsys.readouterr().err
+    assert said(PASSWORD, "192.168.1.66") is True and said("no", "192.168.1.66")[0] == 403  # all is forgiven
+    for i in range(remote.MOST_ADDRESSES + 50):
+        said("no", f"address {i}")
+    assert len(gate._wrong) == remote.MOST_ADDRESSES
+
+
+def test_the_cookie_alone_changes_nothing(owner):
+    """Browsers show it to every other program at the same address."""
+    before = owner.library.settings
+    acts = [*object.__new__(type("Bound", (Desk,), {"library": owner.library})).acts(), "/api/logout"]
+    for key in ({}, {remote.KEY: ""}, {remote.KEY: "guess"}):
+        for path in acts:
+            assert owner("POST", path, {"act": "connect", "folders": [], "code": "ABC-123", "at": ""}, {**owner.stolen, **key})[0] == 401, path
+        for path in remote.OWNERS:  # the code for a new phone, the names of the files
+            assert owner("GET", path, None, {**owner.stolen, **key})[0] == 401, path
+    assert owner.library.settings == before and owner.door.server is None and owner.get("/api/phones")[0] == 200
+    assert "輸入管理密碼" in owner("GET", "/login", None, owner.stolen)[1].decode()  # where the page goes when it has no key
+
+
+def test_two_browsers_do_not_share_a_key(nas):
+    one, two = [(lambda r: (r[2]["Set-Cookie"].partition(";")[0], json.loads(r[1])["key"]))(nas.log_in()) for _ in range(2)]
+    ask = lambda cookie, key: nas("GET", "/api/phones", None, {**nas.head, "Cookie": cookie, remote.KEY: key})[0]  # noqa: E731
+    assert [ask(*one), ask(*two), ask(one[0], two[1])] == [200, 200, 401]
+
+
+def test_a_cookie_of_another_program_is_not_in_the_way(owner):
+    ours = owner.stolen["Cookie"]
+    for cookie in (f"shelf-owner=x; {ours}", f"{ours}; shelf-owner=x", f"other=1; {ours}"):
+        assert owner("GET", "/api/status", None, {**owner.mine, "Cookie": cookie})[0] == 200
+
+
+def test_a_browser_that_is_not_used_has_to_log_in_again(data, monkeypatch):
+    data.mkdir()
+    now, gate = [1_800_000_000.0], Gate(data, PASSWORD)
+    monkeypatch.setattr(remote.time, "time", lambda: now[0])
+    used, idle = gate.enter(PASSWORD, "")[0], gate.enter(PASSWORD, "")[0]
+    for _ in range(3):
+        now[0] += remote.IDLE_SECONDS / 2 - 60
+        gate.seen(used)
+    assert gate.knows(used) and not gate.knows(idle)
+    again = Gate(data, PASSWORD)
+    assert again.knows(used) and not again.knows(idle)
+    gate.enter(PASSWORD, "")
+    assert len(json.loads((data / "owner.json").read_text("utf-8"))["browsers"]) == 2
+
+
+def test_a_full_disk_logs_nobody_out(data, monkeypatch):
+    data.mkdir()
+    gate = Gate(data, PASSWORD)
+    first = gate.enter(PASSWORD, "")[0]
+
+    def full(*a, **k):
+        raise OSError(28, "no space")
+    monkeypatch.setattr(remote, "save_json", full)
+    for _ in range(remote.MOST_BROWSERS):
+        with pytest.raises(OSError):
+            gate.enter(PASSWORD, "")
+    assert gate.knows(first)
+
+
+def test_a_stranger_cannot_make_it_read_much(nas):
+    assert nas("POST", "/api/login", {"password": "x" * remote.MOST_LOG_IN}, nas.head)[0] == 400
+
+
+def test_folders_only_where_the_container_has_them(owner, monkeypatch, disk):
+    for at in ("/", "/etc", "/volume1", f"{folders.MEDIA}/../etc"):
+        status, said = owner.act("/api/folders", {"at": at})
+        assert status == 400 and "Docker" in said["error"], at
+    monkeypatch.setattr(folders, "MEDIA", disk.root)
+    for name in ("#recycle", "@Recycle", "@eaDir", "films"):
+        (disk.root / name).mkdir()
+    assert owner.act("/api/folders", {"at": str(disk.root)})[1] == {"at": str(disk.root), "up": "", "folders": [{"name": "films", "path": str(disk.root / "films")}]}
+    assert owner.act("/api/folders", {"at": str(disk.root / "films")})[1]["up"] == str(disk.root)
+
+
 def test_log_out(owner):
     assert owner.act("/api/logout", {}) == (200, {"ok": True})
-    assert owner.get("/api/status")[0] == 403 and "輸入管理密碼" in owner.get("/")[1].decode()
+    assert owner.get("/api/status")[0] == 401 and "輸入管理密碼" in owner.get("/")[1].decode()
 
 
 def test_it_stays_logged_in_until_the_password_changes(data):
     data.mkdir()
-    token = Gate(data, PASSWORD).enter(PASSWORD)
-    assert Gate(data, PASSWORD).knows(token)
-    assert PASSWORD not in (data / "owner.json").read_text("utf-8") and token not in (data / "owner.json").read_text("utf-8")
+    token, key = Gate(data, PASSWORD).enter(PASSWORD, "")
+    assert Gate(data, PASSWORD).knows(token) and Gate(data, PASSWORD).opens(token, key)
+    assert not any(secret in (data / "owner.json").read_text("utf-8") for secret in (PASSWORD, token, key))
+    assert os.name == "nt" or (data / "owner.json").stat().st_mode & 0o77 == 0  # other accounts of the NAS do not get to try passwords on it
     assert not Gate(data, "another one 9").knows(token)
     assert not Gate(data, PASSWORD).knows(token)  # and it does not come back with the old password
 
 
-@pytest.mark.parametrize("kept", ["", "[]", '{"salt": 1, "proof": null, "browsers": 3}', '{"browsers": ["x"]}', "{"])
+@pytest.mark.parametrize("kept", ["", "[]", '{"salt": 1, "proof": null, "browsers": 3}', '{"browsers": ["x"]}', '{"browsers": [{"cookie": "x"}]}', "{"])
 def test_a_spoiled_file_lets_nobody_in(data, kept):
     data.mkdir()
     (data / "owner.json").write_text(kept, encoding="utf-8")
     gate = Gate(data, PASSWORD)
-    assert not gate.knows("x") and not gate.knows("") and gate.knows(gate.enter(PASSWORD))
+    assert not gate.knows("x") and not gate.knows("") and gate.knows(gate.enter(PASSWORD, "")[0])
 
 
 @pytest.mark.parametrize("short", ["", "1234567"])
@@ -133,7 +228,8 @@ def test_no_password_no_program(data, short):
 
 @pytest.mark.parametrize("host,client,good", [
     ("192.168.1.50:8770", "192.168.1.9", True), ("100.99.1.2:8770", "127.0.0.1", True), ("10.0.0.5:9770", "172.17.0.1", True), ("192.168.1.50", "192.168.1.9", True),
-    ("films.example:8770", "192.168.1.9", False), ("8.8.8.8:8770", "192.168.1.9", False), ("192.168.1.50:8770", "8.8.8.8", False), ("", "192.168.1.9", False), ("[::1]:8770", "192.168.1.9", False)])
+    ("films.example:8770", "192.168.1.9", False), ("8.8.8.8:8770", "192.168.1.9", False), ("192.168.1.50:8770", "8.8.8.8", False), ("", "192.168.1.9", False), ("[::1]:8770", "192.168.1.9", False),
+    ("192.168.1.50:abc", "192.168.1.9", False), ("192.168.1.50:8770:1", "192.168.1.9", False), ("192.168.1", "192.168.1.9", False), ("１92.168.1.50:8770", "192.168.1.9", False)])
 def test_by_a_private_number_only(host, client, good):
     assert by_number(host, client) == ((host,) if good else ())
 
@@ -157,7 +253,36 @@ def test_a_phone_gets_in_behind_docker(owner):
     mine = {**head, "Cookie": headers["Set-Cookie"].partition(";")[0]}
     assert b"ABC-123" in phone("GET", "/", None, mine)[1] and phone("GET", "/api/phones", None, mine)[0] == 404
     assert phone("GET", "/", None, {**mine, "Host": f"nas.example:{port}"})[0] == 403
-    assert owner("GET", "/api/status", None, {**owner.head, "Cookie": mine["Cookie"]})[0] == 403  # a phone is not the owner
+    assert owner("GET", "/api/status", None, {**owner.head, "Cookie": mine["Cookie"]})[0] == 401  # a phone is not the owner
+
+
+def test_the_code_is_good_for_one_phone_that_shows_it_once_more(owner):
+    """Behind Docker every phone may come from the same address."""
+    said = owner.act("/api/phones", {"act": "connect"})[1]
+    port, key = owner.door.server.server_port, owner.door._key
+    pair = lambda: asker(port)("POST", "/api/pair", {"key": key}, {**OURS, "Host": f"192.168.1.50:{port}", "User-Agent": IPHONE})[0]  # noqa: E731
+    assert said["waiting"] and [pair(), pair(), pair()] == [200, 200, 403]  # the scanner of the iPhone, Safari, somebody else
+    owner.act("/api/phones", {"act": "connect"})
+    key = owner.door._key
+    assert pair() == 200
+    owner.door._until -= phones.AGAIN_SECONDS
+    assert pair() == 403
+
+
+def test_the_words_for_a_phone(owner):
+    owner.act("/api/phones", {"act": "connect"})
+    port = owner.door.server.server_port
+    status, body, _ = asker(port)("GET", "/", None, {"Host": f"192.168.1.50:{port}"})
+    assert status == 200 and "在管理頁的「設定 → 手機」" in body.decode() and "連不到 NAS" in body.decode() and "電腦" not in body.decode()
+    assert "管理頁" in json.loads(asker(port)("GET", "/api/status", None, {"Host": f"192.168.1.50:{port}"})[1])["error"]
+    about = lambda **more: page.for_phone({"stats": {}, "library": [], "about": {"folders": ["/media/films"], **more}})["about"]  # noqa: E731
+    assert about(server=True) == {"phone": True, "server": True} and about() == {"phone": True}
+
+
+def test_no_code_for_an_address_that_leads_nowhere(owner):
+    for host in ("127.0.0.1:8770", "0.0.0.0:8770", "169.254.1.1:8770"):
+        links = json.loads(owner.get("/api/phones", Host=host)[1])["links"] or owner.door.status(host.partition(":")[0])["links"]
+        assert not any(row["address"].startswith(host.partition(":")[0]) for row in links)
 
 
 def test_on_a_computer_with_a_screen_nothing_is_different(_site):  # noqa: F811
@@ -186,5 +311,12 @@ def test_docker_stops_it_at_once(tmp_path):
     begun = time.monotonic()
     program.send_signal(signal.SIGTERM)
     assert program.wait(5) == 0 and time.monotonic() - begun < 3
+    owned = tmp_path / "owned"
+    owned.mkdir()
+    (owned / "owner.json").write_bytes((tmp_path / "owner.json").read_bytes())
+    owned.chmod(0o500)  # data of another account: said at the start, not when he logs in
+    other = subprocess.run([sys.executable, "-B", "-m", "app"], cwd=Path(__file__).parent.parent, env={**env, "SHELF_DATA": str(owned)}, capture_output=True, text=True, timeout=20) if os.getuid() else None
+    owned.chmod(0o700)
+    assert other is None or other.returncode == 2 and "不能寫入" in other.stderr
     without = subprocess.run([sys.executable, "-B", "-m", "app"], cwd=Path(__file__).parent.parent, env={**env, "SHELF_PASSWORD": ""}, capture_output=True, text=True, timeout=20)
     assert without.returncode == 2 and "SHELF_PASSWORD" in without.stderr

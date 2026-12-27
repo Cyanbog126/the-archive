@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import PurePosixPath
 
 from . import credentials, links, names
+from .config import says
 from .files import load_own, save_json
 from .library import Library
 from .openlist import UNDER_WAY, OpenList, Task, Trouble, tidy_address
@@ -135,7 +136,7 @@ class Downloads:
     def hand_over(self, text: str, name: str = "", code: str = "") -> str:
         """One link; name and code are what stood beside it. Trouble when OpenList does not take it."""
         if not self.ready:
-            raise Trouble("還沒接上 OpenList，請先到電腦的「設定」弄好")
+            raise Trouble(says("還沒接上 OpenList，請先到電腦的「設定」弄好"))
         found = links.found(text, self.library.known())
         if len(found) != 1:
             raise Trouble("這不是一條完整的連結")

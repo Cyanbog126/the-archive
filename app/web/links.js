@@ -34,7 +34,7 @@ function linksStateHtml() {
 }
 const showLinks = () => fillPart('links-found', linksFoundHtml());
 R.links = () => {
-  if (!linksOn) return `<div class="empty welcome"><h2>還沒接上 OpenList</h2><p>${PHONE ? '要先在電腦的「設定 → 下載」弄好。' : '接上以後，貼磁力連結就能下載到片庫的資料夾。'}</p>${PHONE ? '' : '<button class="primary" type="button" data-go="settings">打開設定</button>'}</div>`;
+  if (!linksOn) return `<div class="empty welcome"><h2>還沒接上 OpenList</h2><p>${PHONE ? `要先在${DESK}的「設定 → 下載」弄好。` : '接上以後，貼磁力連結就能下載到片庫的資料夾。'}</p>${PHONE ? '' : '<button class="primary" type="button" data-go="settings">打開設定</button>'}</div>`;
   askLinks();
   const text = linksDraft;
   if (text.trim() && !linkRows.length && !linksBusy) readLinks(text);
@@ -131,7 +131,7 @@ function showOpenlist(said) {
 }
 async function askOpenlist() {
   try {
-    const r = await fetch('/api/openlist', { cache: 'no-store' });
+    const r = await fetch('/api/openlist', { cache: 'no-store', headers: HEADERS });
     if (r.ok) showOpenlist(await r.json());
   } catch (e) {}
 }

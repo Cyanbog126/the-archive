@@ -82,7 +82,7 @@ R.settings = () => {
   ${setPart('手機', '掃 QR code 就能在手機上看，不用裝東西。手機上不能改設定。' + `${PC.trimStart()}要開著。`, `<div data-phones>${phonesHtml()}</div><div class="phone-mkv" data-mkv>${mkvHtml()}</div>`)}
   ${setPart('下載', '選用。接上 <a href="https://github.com/OpenListTeam/OpenList" target="_blank" rel="noreferrer">OpenList</a> 後會多一個「丟連結」分頁：貼上磁力連結，用 PikPak、115、迅雷或 qBittorrent 下載。網盤的帳號密碼都留在 OpenList。',
     `<div data-openlist>${openlistHtml()}</div>`)}
-  ${SERVER ? setPart('管理密碼', '寫在 Docker 設定檔的 SHELF_PASSWORD。改掉再重新啟動，所有登入過的瀏覽器都要重新登入，連上的手機不受影響。', '<button class="ctl" type="button" data-logout="1">登出這個瀏覽器</button>') : ''}
+  ${SERVER ? setPart('管理密碼', '寫在 Docker 設定檔的 SHELF_PASSWORD。改掉再重新建立專案，所有登入過的瀏覽器都要重新登入，連上的手機不受影響。', '<button class="ctl" type="button" data-logout="1">登出這個瀏覽器</button>') : ''}
   ${setPart('程式更新', SERVER ? '按下才會連到 GitHub，只查 The ArchiVe 的正式版本。' : '按下才會連到 GitHub，只查 The ArchiVe 的正式版本。下載後會核對 SHA-256，舊版和資料都會保留。',
     '<button class="ctl" type="button" data-update="check">檢查更新</button><p class="note" role="status" data-update-note></p>')}
   ${setPart('回報問題', '只複製版本、系統、片數、已開啟的來源和最近一次錯誤類別。貼出前請再看一下內容，截圖也請遮住個人資料。',
@@ -98,6 +98,7 @@ async function openPicker(at, whose = picker?.whose) {
 }
 async function askFolder() {  // the window everybody knows; the list in the page is there for when it does not come
   if (!['settings', 'start'].includes(state.tab)) openTab('settings');
+  if (SERVER) { openPicker('', 'films'); return; }  // there is no window
   if (asking) return;
   asking = true;
   showPicker();

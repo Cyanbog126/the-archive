@@ -29,8 +29,9 @@ form.addEventListener('submit', async e => {
   press.disabled = true;
   try {
     const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Shelf': '1' }, body: JSON.stringify({ password: form.password.value }) });
-    if (r.ok) { location.reload(); return; }
-    say.textContent = (await r.json()).error;
+    const said = await r.json();
+    if (r.ok) { localStorage.setItem('shelf-key', said.key); location.replace('/'); return; }
+    say.textContent = said.error;
     form.password.select();
   } catch { say.textContent = '連不到程式。它是不是停了？'; }
   press.disabled = false;

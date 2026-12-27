@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from . import copies, tags
-from .config import NAME
+from .config import NAME, says, server
 from .people import name_keys, norm
 from .scan import Film, Stray, rank
 
@@ -178,12 +178,13 @@ def names_of(person: dict, shown: dict, groups: list[list[dict]]) -> list[dict]:
 def for_phone(shown: dict) -> dict:
     """The same without what a phone need not know: where the films lie, how their copies compare, what else has their code, the files nobody could name, the settings."""
     return {**shown, "stats": {**shown["stats"], "strays": 0}, "library": [{k: v for k, v in row.items() if k not in ("folder", "copies", "same")} for row in shown["library"]],
-            "strays": [], "about": {"phone": True}}
+            "strays": [], "about": {"phone": True, **({"server": True} if shown["about"].get("server") else {})}}
 
 
 def pairing() -> str:
     """What a phone sees that has not scanned the code."""
-    return (WEB / "pair.html").read_text(encoding="utf-8").replace("__NAME__", NAME)
+    html = (WEB / "pair.html").read_text(encoding="utf-8").replace("__NAME__", NAME)
+    return says(html.replace("連不到電腦", "連不到 NAS") if server() else html)
 
 
 def login() -> str:

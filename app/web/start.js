@@ -47,7 +47,7 @@ function startWeekly(how) {
     return [startCount(startFound(), '部查到了'), ask];
   }
   return ['', `${said ? `<p class="job-error">${esc(said)}</p>` : ''}<p>檔名只看得出番號。片名、女優、標籤和封面，要靠 r18.dev 整理好的資料。下載後在${PC}裡查。顯示網路封面和劇照時，瀏覽器會連到圖片網站，網址可能含作品識別碼。</p>
-    ${startFound() ? `<p>有 ${num(startFound())} 部旁邊已經有現成的資料，其他的要靠它。</p>` : ''}<p class="note">約 270 MB，幾分鐘。硬碟要先空出 4 GB，完成後佔 0.7 GB。${ABOUT.data ? `<br>會存在程式的資料夾裡：${esc(ABOUT.data)}` : ''}</p>
+    ${startFound() ? `<p>有 ${num(startFound())} 部旁邊已經有現成的資料，其他的要靠它。</p>` : ''}<p class="note">約 270 MB，幾分鐘。硬碟要先空出 4 GB，完成後佔 0.7 GB。${ABOUT.data ? `<br>${SERVER ? '會存在 Docker 設定檔指定的 data 資料夾。' : `會存在程式的資料夾裡：${esc(ABOUT.data)}`}` : ''}</p>
     <div class="start-act">${get('')}<button class="ctl" type="button" data-start-skip="weekly">先跳過</button></div><p class="note">跳過的話，旁邊沒有 NFO 的片就只有番號。</p>`];
 }
 function startPhone(how) {

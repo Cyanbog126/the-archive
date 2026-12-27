@@ -49,7 +49,8 @@ async function chooseCopy(btn) {
   _anaCache = null;  // it has counted the sizes and subtitles
   refreshDetail();
   if (state.tab === 'copies') document.querySelectorAll('#view [data-copies]').forEach(el => { if (el.dataset.copies === code) el.outerHTML = copiesHtml(row); }); else render();
-  [...document.querySelectorAll(`${inside}[data-copy-act="open"]`)].find(b => b.dataset.copyOf === code && b.dataset.copy === copy)?.focus({ preventScroll: true });  // the button he pressed is gone
+  const left = [...document.querySelectorAll(`${inside}[data-copy-act]`)].filter(b => b.dataset.copyOf === code);
+  (left.find(b => b.dataset.copy === copy) || left[0])?.focus({ preventScroll: true });  // the button he pressed is gone
 }
 function copiesClick(e) {  // -> whether the press was for this
   const btn = e.target.closest?.('[data-copy-act]');

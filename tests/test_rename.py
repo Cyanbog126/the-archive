@@ -1,4 +1,5 @@
 """Tidy names for the files of films: what the list offers, that nothing else happens, and that it can be taken back."""
+import errno
 import json
 import os
 import random
@@ -7,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from app import rename
+from app import newname, rename
 from app.library import Library
 from app.rename import Renames
 from conftest import weekly_file
@@ -159,6 +160,59 @@ def test_a_file_that_came_in_the_last_moment_is_safe(shelf, disk, monkeypatch):
     assert one.names() == ["ABC-123.mp4", "x@abc-123.mp4", "x@abc-123.srt"] and (disk.root / "ABC-123.mp4").read_text(encoding="utf-8") == "mine" and not one.renames.batches
 
 
+@pytest.mark.parametrize("order", ["of this system", "unknown here"])
+def test_a_download_that_comes_this_very_moment_is_not_replaced(shelf, disk, monkeypatch, order):
+    """Between the last look and the renaming itself: only the system can see to that."""
+    if order == "unknown here" and os.name == "nt":
+        pytest.skip("Windows always knows it")
+    disk.film("x@abc-123.mp4"), disk.film("x@abc-124.mp4")
+    one, really, looked = shelf(), rename.move_file, []
+
+    def move(old, new):
+        looked.append(new)
+        if new.endswith("ABC-123.mp4"):
+            Path(new).write_text("a download", encoding="utf-8")
+        really(old, new)
+    monkeypatch.setattr(rename, "move_file", move)
+    if order == "unknown here":
+        monkeypatch.setattr(newname, "_ordered", lambda old, new: errno.EINVAL)
+    last = one.do()
+    assert last["films"] == 1 and last["failed"] == [{"code": "ABC-123", "why": "資料夾裡已經有 ABC-123.mp4"}] and len(looked) == 2
+    assert (disk.root / "ABC-123.mp4").read_text(encoding="utf-8") == "a download" and one.names() == ["ABC-123.mp4", "ABC-124.mp4", "x@abc-123.mp4"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows always knows it")
+def test_a_disk_that_can_promise_nothing(shelf, disk, monkeypatch):
+    disk.film("x@abc-123.mp4")
+    one, before = shelf(), disk.files()
+
+    def no_links(old, new):
+        raise PermissionError(errno.EPERM, "Operation not permitted")
+    monkeypatch.setattr(newname, "_ordered", lambda old, new: errno.EINVAL)
+    monkeypatch.setattr(newname.os, "link", no_links)
+    assert "沒辦法保證不蓋掉" in one.do()["failed"][0]["why"] and disk.files() == before
+
+
+@pytest.mark.parametrize("act", ["do", "undo"])
+def test_the_program_stops_between_two_films(shelf, disk, monkeypatch, act):
+    disk.film("x@abc-123.mp4"), disk.film("x@abc-124.mp4"), disk.film("x@abc-125.mp4")
+    one, before, really = shelf(), disk.files(), rename.move_file
+    if act == "undo":
+        one.do()
+
+    def move(old, new):
+        one.library.closing = True  # while the first one is under way
+        really(old, new)
+    with monkeypatch.context() as m:
+        m.setattr(rename, "move_file", move)
+        assert one.do()["films"] == 1 if act == "do" else one.undo()["films"] == 1
+    next_time = Shelf(disk, one.data)
+    next_time.look()
+    assert next_time.renames.state()["undo"]["films"] == (1 if act == "do" else 2)
+    next_time.undo()
+    assert disk.files() == before
+
+
 @pytest.mark.parametrize("beside", ["x@abc-123.mp4.aria2", "x@abc-123.mp4.!qB"])
 def test_a_download_is_left_alone(shelf, disk, beside):
     disk.film("x@abc-123.mp4"), disk.text(beside, "")
@@ -206,13 +260,13 @@ def test_what_somebody_should_look_at_first(shelf, disk, data):
 
 def busy(monkeypatch, *names: str):
     """These files are open in another program, as Windows has it."""
-    really = os.rename
+    really = rename.move_file
 
     def one(old, new):
         if Path(old).name in names:
             raise PermissionError(13, "in use", old)
         really(old, new)
-    monkeypatch.setattr(os, "rename", one)
+    monkeypatch.setattr(rename, "move_file", one)
 
 
 def test_a_film_that_is_playing_stops_nothing_but_itself(shelf, disk, monkeypatch):
@@ -271,7 +325,7 @@ class Crash(BaseException):
 @pytest.mark.parametrize("after", range(5))
 def test_closed_half_way(shelf, disk, monkeypatch, after):
     disk.film("x@abc-123-CD1.mp4"), disk.film("x@abc-123-CD2.mp4"), disk.text("x@abc-123-CD1.srt", SRT), disk.picture("x@abc-123-CD1-poster.png"), disk.film("x@abc-124.mp4")
-    one, before, really, count = shelf(), disk.files(), os.rename, []
+    one, before, really, count = shelf(), disk.files(), rename.move_file, []
 
     def dies(old, new):
         if len(count) == after:
@@ -280,7 +334,7 @@ def test_closed_half_way(shelf, disk, monkeypatch, after):
         really(old, new)
     ids = {r["id"] for r in one.rows().values()}
     with monkeypatch.context() as m:
-        m.setattr(os, "rename", dies)
+        m.setattr(rename, "move_file", dies)
         with pytest.raises(Crash):
             one.renames._do(ids)
     next_time = Shelf(disk, one.data)
@@ -378,8 +432,8 @@ def test_not_while_something_else_goes_on(shelf, disk):
 def test_the_notes_are_written_before_anything_happens(shelf, disk, monkeypatch):
     disk.film("x@abc-123.mp4")
     one, noted = shelf(), []
-    really = os.rename
-    monkeypatch.setattr(os, "rename", lambda old, new: (noted.append(json.loads((one.data / "renames.json").read_text(encoding="utf-8"))["batches"][-1]), really(old, new)))
+    really = rename.move_file
+    monkeypatch.setattr(rename, "move_file", lambda old, new: (noted.append(json.loads((one.data / "renames.json").read_text(encoding="utf-8"))["batches"][-1]), really(old, new)))
     one.do()
     assert noted[0]["whole"] is False and noted[0]["films"][0]["moves"][0][:3] == [str(disk.root), "x@abc-123.mp4", "ABC-123.mp4"]
     assert noted[0]["films"][0]["moves"][0][3]

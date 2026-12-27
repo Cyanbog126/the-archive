@@ -215,10 +215,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, b"forbidden", "text/plain")
         self._answer(self._post)
 
-    def _wish(self) -> dict:
+    def _wish(self, most: int = MOST_BODY) -> dict:
         try:
             length = int(self.headers.get("Content-Length") or 0)
-            if not 0 < length <= MOST_BODY:
+            if not 0 < length <= most:
                 self.close_connection = True
                 raise ValueError(length)
             wish = json.loads(self.rfile.read(length))

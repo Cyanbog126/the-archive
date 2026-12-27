@@ -85,7 +85,7 @@ class Component:
 
     def fetch(self) -> None:
         if not self.build:
-            raise ValueError("這個按鈕在這裡不能用。請自己安裝 FFmpeg")
+            raise ValueError("這種處理器沒有現成的播放元件" if server() else "這個按鈕在這裡不能用。請自己安裝 FFmpeg")
         with self._lock:
             if self._busy:
                 raise ValueError("正在下載，請稍候")

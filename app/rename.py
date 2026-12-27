@@ -21,6 +21,7 @@ from .config import server
 from .diskpaths import disk_path
 from .files import load_own, save_json
 from .library import Library
+from .newname import move as move_file
 from .scan import PART_FOLDER, TRAILER, VIDEOS, File, Film, by_film
 
 STILL_SECONDS = 120   # written to so lately, a film may not be whole yet
@@ -223,16 +224,16 @@ def _doubt(row: Row, unknown: set[str], unchecked: bool) -> str:
 
 # --- doing it ---
 def _rename(move: Move, waits: tuple[float, ...]) -> None:
-    """Never in the place of another file: Windows refuses that by itself, other systems would replace it without a word."""
+    """Never in the place of another file (newname.py)."""
     old, new = map(disk_path, move.paths)
     for wait in waits:
         time.sleep(wait)
         try:
             if _stamp(old) != move.stamp:
                 raise OSError("檔案剛剛有變動")
-            if os.path.lexists(new) and not (old.lower() == new.lower() and os.path.samestat(os.lstat(old), os.lstat(new))):
-                raise FileExistsError(new)
-            return os.rename(old, new)
+            if old.lower() == new.lower() and os.path.lexists(new) and os.path.samestat(os.lstat(old), os.lstat(new)):
+                return os.rename(old, new)  # abc.mp4 -> ABC.mp4 on a disk that takes both for one name
+            return move_file(old, new)
         except PermissionError:
             if wait == waits[-1]:
                 raise
@@ -327,6 +328,7 @@ class Renames:
                 continue
             # What lies beside a film may have been written anew since (an NFO, a subtitle). It still goes by the name of the film, so it goes back with it.
             todo.append((film["code"], [m if _is_film(m.old) else replace(m, stamp=_stamp(m.paths[0])) for m in present if _is_film(m.old) or _plain(m.paths[0])]))
+        self._keep([*before, {**batch, "whole": False}])  # until all of it is done
         self._each(todo)
         failed = {film["code"] for film in self.last["failed"]}  # they stay in the notes: he can try again
         self.last["failed"] += gone  # these do not: trying again would never help, and they would stand before everything older
@@ -338,6 +340,9 @@ class Renames:
         done = []
         self.library.job.update(done=0, total=len(todo))
         for code, moves in todo:
+            if self.library.closing:  # Docker stops the program: between two films, not in the middle of one
+                self.last["failed"].append({"code": code, "why": "程式停了，這部還沒動"})
+                continue
             now, why = all_or_nothing(moves, BUSY_WAITS if self.last["films"] or len(self.last["failed"]) < FAILS_IN_A_ROW else BUSY_WAITS[:1])
             if why:
                 self.last["failed"].append({"code": code, "why": why})
