@@ -48,7 +48,7 @@ def test_which_account_needs_the_right_to_read():
     said = look("R.settings()", page)
     assert "編號 568 的帳號" in said and '<details class="fold" open>' in said
     before = {**page, "library": [], "strays": [], "about": {**page["about"], "scanned": "2026-12-27", "folders": ["/media"]}}
-    assert "資料夾沒有權限讀" in (said := look("startFolder('now')[1]", before)) and "選錯" not in said
+    assert "資料夾沒有權限讀" in (said := look("startFolder('now')[1]", before)) and "選錯" not in said and "data-scan" in said  # it asks him to scan again: here
     empty = {**page, "library": [], "about": {**page["about"], "scanned": "2026-12-27", "folders": ["/media"]}}
     assert "資料夾沒有權限讀" in look("libWelcome()", empty) and "資料夾對不對" not in look("libWelcome()", empty)
     for shown, js in ((before, "startFolder('now')[1]"), (empty, "libWelcome()"), (empty, "R.settings()")):  # a disk that is away, a path that is wrong
@@ -57,7 +57,9 @@ def test_which_account_needs_the_right_to_read():
         gone["about"].update(unreadable=[], locked=2)  # nothing but files without a code that it may not open
         assert "有 2 個影片檔沒有權限讀" in look(js, gone), js
     page = on_a_nas(3)
+    assert "data-scan" not in look("startFolder('done')[1]", page)
     page["about"].update(account=568, locked=31)
+    assert "data-scan" in look("startFolder('done')[1]", page)
     for part in ("R.settings()", "R.library()", "startFolder('done')[1]"):
         assert "有 31 個影片檔沒有權限讀" in look(part, page), part
     del page["about"]["server"]

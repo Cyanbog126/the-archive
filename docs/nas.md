@@ -65,13 +65,13 @@ TrueNAS 是把設定貼進網頁，不用放檔案。按鈕的名稱以 TrueNAS 
 5. 用瀏覽器打開 `http://NAS 的 IP 位址:8770`，輸入剛才的密碼，選 `/media/影片`，等它掃描完。
 6. 有找到影片，就可以接著下載資料。頁面寫「沒有權限讀」的話，看下一段。
 
-打不開的話：Apps 裡點 the-archive，右邊 Workloads 最下面那一列的最後一個圖示是紀錄，最後一行會寫原因。
+打不開的話：Apps 裡點 the-archive，右邊 Workloads 最下面那一列的最後一個圖示是紀錄。點下去再按 **Connect**，最後一行會寫原因。
 
 ### 頁面寫「沒有權限讀」
 
 程式用的是 `apps` 這個帳號（編號 568），要讓它可以讀影片。**這會改到影片資料夾的權限，先做快照，改壞了才回得去。**
 
-1. Datasets 裡點放影片的那個，找到 Data Protection，按 **Create Snapshot**，再按 Save。
+1. Datasets 裡點放影片的那個，找到 Data Protection，按 **Take Snapshot**，再按 Save。
 2. 找到 Permissions，按 **Edit**。
 3. 看畫面是哪一種：
 
@@ -83,14 +83,14 @@ TrueNAS 是把設定貼進網頁，不用放檔案。按鈕的名稱以 TrueNAS 
 
 **只有 User、Group、Other 的勾選框（標題是 Unix Permissions Editor）**
 
-- 這種沒辦法只開給 `apps`。在 Other 那一列勾 Read 和 Execute 再存檔，NAS 上的每個帳號就都讀得到。不想這樣，就先不要改。
+- 這種沒辦法只開給 `apps`，只能開給 NAS 上的每個帳號。不想這樣，就先不要改。
+- 在 Other 那一列勾 Read 和 Execute，按 Save，回到程式重新掃描。原本就在裡面的片還是讀不到的話，再進來勾下面的 **Apply permissions recursively**，再存一次。
+- 勾了以後，裡面所有資料夾和檔案的權限，都會換成跟這一頁的勾選一樣，分別設定過的會被蓋掉。以後放進來的片讀不讀得到，要看是怎麼放進去的。讀不到就再做一次。
 - 不要為了這個去按 Set ACL 換成另一種權限，原本的分享可能會連不上。
-
-（第二種還沒實際試過，是照 TrueNAS 的說明寫的。）
 
 ### 以後要改設定
 
-改密碼、換資料夾：Apps 裡點 the-archive，按 **Edit**，改完按 Save 就會生效。
+改密碼、換資料夾：Apps 裡點 the-archive，按 **Edit**，改完按 Save 就會生效。再打開時，說明文字和密碼的引號會不見，順序也會變，這是正常的。填新密碼時還是要加引號。
 
 要用「改名」，兩個地方都要改：影片那一行最後的 `:ro` 拿掉；上面 `apps` 的權限從 Read 換成 **Modify**，原本的檔案一樣要套用下去。
 
