@@ -48,6 +48,13 @@ function returnToPage() {
   for (const [name, text] of left.typed) { const at = boxes.findIndex(el => boxName(el) === name); if (at >= 0) boxes.splice(at, 1)[0].value = text; }
 }
 
+// 離開時自動切換: the program keeps it for the computer and its phones; askJob() brings it to every page
+let outingSaves = 0;  // an answer that was asked for before the last press says nothing any more
+async function saveOutingAuto(on) {
+  const n = ++outingSaves, said = await send('/api/settings', { outing: on });
+  if (!said && n === outingSaves) globalThis.keepOutingAuto?.(!on);
+}
+
 const pageScroll = {};
 function openTab(page) {
   if (isOuting() && hiddenOut(page)) page = 'library';  // the last page of a place may be one of them

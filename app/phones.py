@@ -201,7 +201,7 @@ class PhoneHandler(Handler):
         return self.library.phone_page()
 
     def status(self) -> dict:
-        return {"state": "idle", "version": self.shown().version, "films": len(self.library.films)}
+        return {"state": "idle", "version": self.shown().version, "films": len(self.library.films), "outing": self.library.settings.outing}
 
     def handle_one_request(self) -> None:
         """Phones try https first. Hanging up makes them go on with http at once, instead of waiting for each other."""

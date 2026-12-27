@@ -448,6 +448,16 @@ const end = process.exit; process.exit = () => {};
 (async () => { await askOpenlist(); await askOpenlist(); const same = times; said.error = 'no'; await askOpenlist(); console.log(JSON.stringify([same, times])); process.stdout.write('', () => end()); })();""", shown()) == [1, 2]
 
 
+@needs_node
+def test_a_page_takes_the_choice_of_the_program_but_not_an_old_answer():
+    assert run_page("""
+const kept = [], end = process.exit; process.exit = () => {}; globalThis.keepOutingAuto = on => kept.push(on); let outing = true, go = null;
+const status = () => ({ ok: true, json: async () => ({ state: 'idle', version: ABOUT.version, films: 1, outing }) });
+Object.defineProperty(globalThis, 'fetch', { value: async path => path === '/api/status' && go === null ? status() : new Promise(done => { go = () => done(status()); }) });
+send = async () => null;
+(async () => { await askJob(); const first = kept.splice(0); go = 1; const old = askJob(); outing = false; const saving = saveOutingAuto(true); go(); await old; await saving; console.log(JSON.stringify([first, kept])); process.stdout.write('', () => end()); })();""", shown()) == [[True], [False]]
+
+
 def test_the_styles_leave_no_way_back_to_a_picture_and_the_button_looks_the_same():
     css, base = ((page.WEB / name).read_text(encoding="utf-8") for name in ("outing.css", "base.css"))
     assert page.STYLES[-1] == "outing.css" and "html.outing img { display: none !important; }" in css and "var(--art, hsl(var(--tone)" in css

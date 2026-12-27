@@ -80,7 +80,7 @@ R.settings = () => {
     ${unread.length ? `<details class="fold"><summary>${unread.length} 個地方讀不到</summary><ul class="folders">${unread.map(p => `<li><span>${esc(p)}</span></li>`).join('')}</ul></details>` : ''}`)}
   ${setPart('資料來源', '片名優先選含日文假名的版本，演員和標籤優先用 r18.dev、Jav321，其他欄位依序取用。載入網路圖片時，圖片網站可能知道你看的是哪一部。勾了「要上網」的，會把番號送到那個網站去查。', `<ol class="sources">${SOURCES.map(sourceHtml).join('')}</ol>`)}
   ${setPart('手機', '掃 QR code 就能在手機上看，不用裝東西。手機上不能改設定。電腦要開著。', `<div data-phones>${phonesHtml()}</div><div class="phone-mkv" data-mkv>${mkvHtml()}</div>`)}
-  ${setPart('外出模式', '右上角的眼睛：整個網站變成漫畫收藏，再按一次就變回來。這裡的選擇只管現在用的瀏覽器。', globalThis.outingAuto?.() ?? '')}
+  ${setPart('外出模式', '右上角的眼睛：整個網站變成漫畫收藏，再按一次就變回來。', globalThis.outingAuto?.() ?? '')}
   ${setPart('下載', '選用。接上 <a href="https://github.com/OpenListTeam/OpenList" target="_blank" rel="noreferrer">OpenList</a> 後會多一個「丟連結」分頁：貼上磁力連結，用 PikPak、115、迅雷或 qBittorrent 下載。網盤的帳號密碼都留在 OpenList。',
     `<div data-openlist>${openlistHtml()}</div>`)}
   ${setPart('程式更新', '按下才會連到 GitHub，只查 The ArchiVe 的正式版本。下載後會核對 SHA-256，舊版和資料都會保留。',
@@ -146,11 +146,12 @@ function jobBegins(what) {  // he has just started it; how far it is comes with 
 }
 async function askJob() {
   clearTimeout(jobTimer);
-  const ran = jobRuns();
+  const ran = jobRuns(), saves = outingSaves;
   try {
     const r = await fetch('/api/status', { cache: 'no-store' });
     if (r.ok) ({ weekly = weekly, ...job } = await r.json());
     setLinksOn(!!job.links); setMkvOn(!!job.mkv);
+    if (saves === outingSaves && typeof job.outing === 'boolean') globalThis.keepOutingAuto?.(job.outing);
   } catch (e) { return; }  // the program was closed; the next press says so
   const at = document.querySelector('[data-job]'), scan = document.querySelector('[data-scan]'), file = document.querySelector('[data-weekly]');
   if (at) at.innerHTML = jobHtml();

@@ -51,6 +51,17 @@ def test_shut_until_the_user_opens_it(site):  # noqa: F811
     assert site.door.server is None and not (site.library.data / "phones.json").exists()
 
 
+def test_the_phones_follow_the_choice_about_outing_mode(site, phone, monkeypatch):  # noqa: F811
+    looked = []
+    monkeypatch.setattr(site.library, "start", lambda **_: looked.append(1))
+    now = lambda: [json.loads(r[1])["outing"] for r in (site("GET", "/api/status"), phone.get("/api/status"))]  # noqa: E731
+    page = site.library.page.version
+    assert now() == [False, False] and site.post("/api/settings", {"outing": True})[0] == 200 and now() == [True, True]
+    assert site.post("/api/settings", {"on": ["nfo"]})[0] == 200 and now() == [True, True] and looked == [1]  # this one makes it look again, the choice did not
+    assert site.post("/api/settings", {"outing": "yes"})[0] == 400 and phone.act("/api/settings", {"outing": False})[0] == 404 and now() == [True, True]
+    assert site.library.page.version == page and json.loads((site.library.data / "settings.json").read_text(encoding="utf-8"))["outing"] is True
+
+
 def test_a_phone_sees_plays_and_marks(site, phone, monkeypatch):  # noqa: F811
     monkeypatch.setattr(site.door.streams.component, "program", lambda: "")
     status, body, headers = phone.get("/")
@@ -61,7 +72,7 @@ def test_a_phone_sees_plays_and_marks(site, phone, monkeypatch):  # noqa: F811
     assert phone.act("/api/play", {"code": "ABC-123"})[1]["parts"][0]["zh"]
     assert phone.act("/api/watch", {"code": "ABC-123", "action": "part-progress", "pos": 5, "dur": 10, "part": 1, "parts": 2})[0] == 200
     assert json.loads(site("GET", "/api/watch")[1])["ABC-123"]["pos"] == 5  # the computer goes on from there
-    assert json.loads(phone.get("/api/status")[1]) == {"state": "idle", "version": site.library.phone_page().version, "films": 2, "links": False, "mkv": False}
+    assert json.loads(phone.get("/api/status")[1]) == {"state": "idle", "version": site.library.phone_page().version, "films": 2, "outing": False, "links": False, "mkv": False}
 
 
 def test_it_is_not_told_where_the_films_lie(site, phone):  # noqa: F811

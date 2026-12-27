@@ -88,8 +88,10 @@
   window.addEventListener('storage', e => {  // another tab; one that nobody looks at stays a comic collection when he turns it off there
     if (e.key === KEY) { const on = e.newValue === '1' || (kept(AUTO) && !inUse()); if (on !== isOn()) apply(on, on); }
   });
-  document.addEventListener('change', e => { if (e.target.closest?.('[data-outing-auto]')) keep(AUTO, e.target.checked); });
-  window.outingAuto = () => `<label class="outing-auto"><input type="checkbox" data-outing-auto${kept(AUTO) ? ' checked' : ''}><span><b>離開時自動切換</b><small>切到別的分頁、視窗或程式，馬上變成漫畫。回來按眼睛才會變回來，再離開又會變。</small></span></label>`;
+  // Chosen at the computer and kept there for every device (nav.js). Here is only the copy for the moment the page is left.
+  window.keepOutingAuto = on => { keep(AUTO, on); document.querySelectorAll('[data-outing-auto]').forEach(box => { box.checked = on; }); };
+  document.addEventListener('change', e => { if (e.target.closest?.('[data-outing-auto]')) { keep(AUTO, e.target.checked); window.saveOutingAuto?.(e.target.checked); } });
+  window.outingAuto = () => `<label class="outing-auto"><input type="checkbox" data-outing-auto${kept(AUTO) ? ' checked' : ''}><span><b>離開時自動切換</b><small>切到別的分頁、視窗或程式，馬上變成漫畫。回來按眼睛才會變回來，再離開又會變。手機也會跟著。</small></span></label>`;
   window.addEventListener('pageshow', e => {  // back from the back-forward cache, which gets no storage events
     closing = false;
     back();
