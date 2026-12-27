@@ -1,0 +1,76 @@
+name: Docker
+# Every push: build the image on both kinds of processor and try it. A release: the images that were tried go to ghcr.io.
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+  release:
+    types: [released]  # not a pre-release, and not a draft
+permissions:
+  contents: read
+env:
+  IMAGE: ghcr.io/cyanbog126/the-archive
+jobs:
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {kind: amd64, machine: ubuntu-24.04}
+          - {kind: arm64, machine: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker build --pull --provenance=false -t "$IMAGE:${{ matrix.kind }}" .
+      - name: All tests, inside the image
+        run: |
+          docker run --rm -v "$PWD:/w:ro" -w /w --tmpfs /tmp:exec "$IMAGE:${{ matrix.kind }}" sh -c '
+            unset SHELF_SERVER SHELF_DATA
+            pip install -q --root-user-action=ignore --target /tmp/x pytest==9.2.0
+            useradd -m tester
+            su tester -c "PATH=$PATH PYTHONPATH=/tmp/x:/w python -m pytest -q -p no:cacheprovider tests"'
+      - name: Set it up as docs/nas.md says and use it
+        run: python3 tools/try_image.py "$IMAGE:${{ matrix.kind }}"
+      - if: github.event_name == 'release'
+        run: docker save "$IMAGE:${{ matrix.kind }}" | gzip > "${{ matrix.kind }}.tar.gz"
+      - if: github.event_name == 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-${{ matrix.kind }}
+          path: ${{ matrix.kind }}.tar.gz
+          retention-days: 1
+  publish:
+    if: github.event_name == 'release'
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ github.event.release.tag_name }}
+      TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The name of the release is the version of the program
+        run: grep -qF "VERSION = \"$VERSION\"" app/config.py
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: image-*
+          merge-multiple: true
+      - name: Both kinds under one name
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for kind in amd64 arm64; do
+            docker load -i "$kind.tar.gz"
+            docker tag "$IMAGE:$kind" "$IMAGE:$VERSION-$kind"
+            docker push "$IMAGE:$VERSION-$kind"
+          done
+          docker buildx imagetools create -t "$IMAGE:$VERSION" -t "$IMAGE:latest" "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+          docker buildx imagetools inspect "$IMAGE:latest"
+          docker logout ghcr.io
