@@ -131,8 +131,8 @@ function showOpenlist(said) {
 }
 async function askOpenlist() {
   try {
-    const r = await reach('/api/openlist');
-    if (r.ok) showOpenlist(await r.json());
+    const r = await reach('/api/openlist'), said = r.ok && await r.json();
+    if (said && JSON.stringify(said) !== JSON.stringify(openlist)) showOpenlist(said);  // no news: what stands half typed in the form stays
   } catch (e) {}
 }
 async function openlistAct(wish) {

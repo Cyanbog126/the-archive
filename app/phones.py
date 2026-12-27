@@ -243,7 +243,7 @@ class PhoneHandler(InNetwork):
         return self.library.phone_page()
 
     def status(self) -> dict:
-        return {"state": "idle", "version": self.shown().version, "films": len(self.library.films)}
+        return {"state": "idle", "version": self.shown().version, "films": len(self.library.films), "outing": self.library.settings.outing}
 
     def _token(self) -> str:
         return cookie_in(self.headers, COOKIE, self.door.knows)

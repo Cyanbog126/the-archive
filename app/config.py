@@ -6,7 +6,7 @@ from pathlib import Path
 from .diskpaths import disk_path
 from .files import load_own, save_json
 
-VERSION = "2026.12.27-9"  # the day it was made, as the settings page shows it
+VERSION = "2026.12.27-12"  # the day it was made, as the settings page shows it
 NAME = "The ArchiVe"  # shown at the top of the page
 PORT = 8770
 ROOT = Path(__file__).resolve().parent.parent
@@ -50,6 +50,7 @@ class Settings:
     folders: tuple[str, ...] = ()
     sources: tuple[str, ...] = ()  # ids in the order they are believed
     on: tuple[str, ...] = ()       # those that are asked
+    outing: bool = False           # 外出模式 goes on by itself when a page is left, on the phones too
 
 
 def _folders(names: tuple[str, ...] | None) -> tuple[str, ...] | None:
@@ -69,13 +70,14 @@ def _names(value: object) -> tuple[str, ...] | None:
 def changed(now: Settings, wish: dict, known: tuple[str, ...]) -> Settings:
     """now with what the page asks for. ValueError with words for the user when that makes no sense."""
     folders, sources, on = (_names(wish.get(key)) if key in wish else getattr(now, key) for key in ("folders", "sources", "on"))
-    if None in (folders, sources, on) or not {*sources, *on} <= set(known):
+    outing = wish.get("outing", now.outing)
+    if None in (folders, sources, on) or not {*sources, *on} <= set(known) or not isinstance(outing, bool):
         raise ValueError("設定的內容不對")
     folders = _folders(folders)
     for folder in folders:
         if folder not in now.folders and not (os.path.isabs(folder) and os.path.isdir(disk_path(folder))):
             raise ValueError(f"找不到這個資料夾：{folder}")
-    return Settings(folders, sources, on)
+    return Settings(folders, sources, on, outing)
 
 
 def load(path: Path, known: tuple[str, ...], default_on: tuple[str, ...]) -> Settings:
@@ -83,11 +85,11 @@ def load(path: Path, known: tuple[str, ...], default_on: tuple[str, ...]) -> Set
     kept = load_own(path)
     folders, sources, on = (_names(kept.get(key)) or () for key in ("folders", "sources", "on"))
     new = tuple(s for s in known if s not in sources)
-    return Settings(_folders(folders), tuple(s for s in sources if s in known) + new, tuple(s for s in on if s in known) + tuple(s for s in new if s in default_on))
+    return Settings(_folders(folders), tuple(s for s in sources if s in known) + new, tuple(s for s in on if s in known) + tuple(s for s in new if s in default_on), kept.get("outing") is True)
 
 
 def save(path: Path, settings: Settings) -> None:
-    save_json(path, {"folders": list(settings.folders), "sources": list(settings.sources), "on": list(settings.on)})
+    save_json(path, {"folders": list(settings.folders), "sources": list(settings.sources), "on": list(settings.on), "outing": settings.outing})
 
 
 def with_order(settings: Settings) -> Settings:

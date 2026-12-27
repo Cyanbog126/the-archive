@@ -386,6 +386,78 @@ window.fire('blur'); at(); window.fire('focus'); click('#outing-btn'); window.fi
     assert out == [[False, False, 0], [True, True, 0], [False, False, 1]]
 
 
+AWAY = SWITCH + script("outing.js") + """
+let mouse = true; matchMedia = () => ({ matches: mouse }); window.returnToPage = () => calls.push(['back']); window.leaveHiddenPage = own => calls.push(['left', own]);
+const on = () => classes.has('outing'), choose = checked => document.fire('change', { target: { checked, closest: () => ({}) } }), other = (key, newValue) => window.fire('storage', { key, newValue });
+const hide = () => { document.hidden = true; document.fire('visibilitychange'); }, show = () => { document.hidden = false; document.fire('visibilitychange'); }, blur = () => { document.hasFocus = () => false; window.fire('blur'); }, focus = () => { document.hasFocus = () => true; window.fire('focus'); };
+"""
+
+
+@needs_node
+def test_it_goes_on_by_itself_only_for_those_who_chose_that_and_again_each_time():
+    out = node(AWAY + """
+const got = []; blur(); focus(); hide(); show(); got.push(on()); const box = window.outingAuto(); choose(true); got.push(box.includes('checked'), window.outingAuto().includes('checked'), on());
+blur(); got.push(on(), store.get('shelf-outing')); focus(); got.push(on()); click('#outing-btn'); got.push(on(), store.has('shelf-outing'));
+hide(); got.push(on()); show(); got.push(on()); click('#outing-btn'); got.push(on()); choose(false); blur(); focus(); got.push(on()); console.log(JSON.stringify([got, calls]));""")
+    assert out[0] == [False, False, True, False, True, "1", True, False, False, True, True, False, False]
+    assert out[1] == [["left", True], ["on"], ["off"], ["back"]] * 2
+
+
+@needs_node
+def test_loading_the_page_again_is_not_leaving_it():
+    assert node(AWAY + """
+choose(true); window.fire('pagehide'); hide(); const got = [on(), store.has('shelf-outing')]; show(); window.fire('pageshow', { persisted: true }); got.push(on()); hide(); got.push(on()); console.log(JSON.stringify(got));""") == [False, False, False, True]
+
+
+@needs_node
+def test_a_phone_has_no_windows_but_other_apps():
+    assert node(AWAY + "mouse = false; choose(true); window.fire('blur'); const got = [on()]; hide(); got.push(on()); console.log(JSON.stringify(got));") == [False, True]
+
+
+@needs_node
+def test_a_tab_nobody_looks_at_stays_a_comic_collection():
+    assert node(AWAY + """
+choose(true); hide(); store.delete('shelf-outing'); other('shelf-outing', null); const got = [on()]; show(); other('shelf-outing', null); got.push(on()); other('shelf-outing', '1'); got.push(on());
+choose(false); hide(); store.delete('shelf-outing'); other('shelf-outing', null); got.push(on()); console.log(JSON.stringify(got));""") == [True, False, True, False]
+
+
+@needs_node
+def test_a_film_he_leaves_by_itself_is_covered_too():
+    assert node(AWAY + """
+const v = { paused: false, pause() { this.paused = true; }, play() { this.paused = false; return Promise.resolve(); } }; media = [v]; choose(true); blur();
+const got = [on(), classes.has('covered'), v.paused]; focus(); now += 5000; click(''); got.push(on(), classes.has('covered'), v.paused); console.log(JSON.stringify(got));""") == [True, True, True, True, False, False]
+
+
+@needs_node
+def test_he_is_on_his_page_again_with_what_he_had_typed():
+    out = run_page("""
+const box = (name, value, film = '') => ({ name, value, defaultValue: '', form: { className: 'f', dataset: { film } }, getAttribute: () => null }), text = boxes => boxes.map(b => b.value);
+let boxes = [box('code', 'ABC-1', 'a'), box('code', '', 'b'), box('address', 'http://x')]; document.querySelectorAll = sel => sel.startsWith('#view :is(input') ? boxes : [];
+const fresh = () => { boxes = [box('new', ''), box('code', '', 'b'), box('address', ''), box('code', '', 'a')]; }, out = [];
+state.tab = 'rename'; leaveHiddenPage(true); out.push(state.tab); fresh(); returnToPage(); out.push(state.tab, text(boxes)); openTab('library'); returnToPage(); out.push(state.tab);
+state.tab = 'settings'; leaveHiddenPage(true); openTab('actresses'); returnToPage(); out.push(state.tab); state.tab = 'settings'; leaveHiddenPage(); returnToPage(); out.push(state.tab); console.log(JSON.stringify(out));""", shown())
+    assert out == ["library", "rename", ["", "", "http://x", "ABC-1"], "library", "actresses", "library"]
+
+
+@needs_node
+def test_the_form_of_openlist_is_drawn_again_only_with_news():
+    assert run_page("""
+const said = { connected: false, address: '', tools: [], ready: false }; let times = 0; document.querySelector = sel => sel === '[data-openlist]' ? { set innerHTML(html) { times++; } } : null;
+Object.defineProperty(globalThis, 'fetch', { value: async () => ({ ok: true, json: async () => ({ ...said }) }) });
+const end = process.exit; process.exit = () => {};
+(async () => { await askOpenlist(); await askOpenlist(); const same = times; said.error = 'no'; await askOpenlist(); console.log(JSON.stringify([same, times])); process.stdout.write('', () => end()); })();""", shown()) == [1, 2]
+
+
+@needs_node
+def test_a_page_takes_the_choice_of_the_program_but_not_an_old_answer():
+    assert run_page("""
+const kept = [], end = process.exit; process.exit = () => {}; globalThis.keepOutingAuto = on => kept.push(on); let outing = true, go = null;
+const status = () => ({ ok: true, json: async () => ({ state: 'idle', version: ABOUT.version, films: 1, outing }) });
+Object.defineProperty(globalThis, 'fetch', { value: async path => path === '/api/status' && go === null ? status() : new Promise(done => { go = () => done(status()); }) });
+send = async () => null;
+(async () => { await askJob(); const first = kept.splice(0); go = 1; const old = askJob(); outing = false; const saving = saveOutingAuto(true); go(); await old; await saving; console.log(JSON.stringify([first, kept])); process.stdout.write('', () => end()); })();""", shown()) == [[True], [False]]
+
+
 def test_the_styles_leave_no_way_back_to_a_picture_and_the_button_looks_the_same():
     css, base = ((page.WEB / name).read_text(encoding="utf-8") for name in ("outing.css", "base.css"))
     assert page.STYLES[-1] == "outing.css" and "html.outing img { display: none !important; }" in css and "var(--art, hsl(var(--tone)" in css

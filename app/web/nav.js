@@ -27,9 +27,32 @@ const lastPage = group => groupPages(group).includes(navLast[group]) ? navLast[g
 
 // 外出模式: a collection of comics has no folders, downloads or settings (outing.css takes their buttons away)
 const OUT_PAGES = ['library', 'actresses', 'analysis'], hiddenOut = page => !OUT_PAGES.includes(page);
-function leaveHiddenPage() {
+// Switched by itself because he went to another window, often to copy what he wants to paste here: with the switch off he is on his page again, and what he
+// had typed is still there. It is kept in the memory of this page only.
+let leftPage = null;  // { page, typed: [[which box, what it said], …] }
+const typedBoxes = () => [...document.querySelectorAll('#view :is(input:not([type="checkbox"], [type="radio"], [type="file"]), textarea)')];
+const boxName = el => [el.form?.className, el.form?.dataset.film, el.name, el.getAttribute('aria-label')].join('|');
+function leaveHiddenPage(byItself = false) {
   document.getElementById('msg').hidden = true;  // it may name a file
-  if (hiddenOut(state.tab)) openTab('library');
+  if (!hiddenOut(state.tab)) return;
+  const left = byItself ? { page: state.tab, typed: typedBoxes().filter(el => el.value !== el.defaultValue).map(el => [boxName(el), el.value]) } : null;
+  openTab('library');
+  leftPage = left;
+}
+function returnToPage() {
+  const left = leftPage;
+  leftPage = null;
+  if (!left || state.tab !== 'library') return;  // he went on by himself
+  openTab(left.page);
+  const boxes = typedBoxes();
+  for (const [name, text] of left.typed) { const at = boxes.findIndex(el => boxName(el) === name); if (at >= 0) boxes.splice(at, 1)[0].value = text; }
+}
+
+// 離開時自動切換: the program keeps it for the computer and its phones; askJob() brings it to every page
+let outingSaves = 0;  // an answer that was asked for before the last press says nothing any more
+async function saveOutingAuto(on) {
+  const n = ++outingSaves, said = await send('/api/settings', { outing: on });
+  if (!said && n === outingSaves) globalThis.keepOutingAuto?.(!on);
 }
 
 const pageScroll = {};

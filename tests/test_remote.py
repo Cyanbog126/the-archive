@@ -93,6 +93,15 @@ def test_the_owner_may_do_what_he_may_at_the_computer(owner):
     assert owner.act("/api/folders", {"at": ""})[1]["folders"] == [{"name": str(folders.MEDIA), "path": str(folders.MEDIA)}]
 
 
+def test_the_choice_about_outing_mode_holds_for_every_browser_and_phone(owner):
+    now = lambda: json.loads(owner.get("/api/status")[1])["outing"]  # noqa: E731
+    assert now() is False and "離開時自動切換" in owner.get("/")[1].decode()
+    assert owner("POST", "/api/settings", {"outing": True}, owner.stolen)[0] == 401 and now() is False
+    assert owner.act("/api/settings", {"outing": True})[0] == 200 and now() is True
+    status, body, _ = owner.log_in()  # another browser
+    assert json.loads(owner("GET", "/api/status", None, {**owner.mine, remote.KEY: json.loads(body)["key"], "Cookie": _["Set-Cookie"].partition(";")[0]})[1])["outing"] is True
+
+
 def test_wrong_passwords(nas, monkeypatch):
     now = [1000.0]
     monkeypatch.setattr(remote.time, "monotonic", lambda: now[0])

@@ -105,7 +105,7 @@ class Library:
 
     # --- what the page asks for ---
     def status(self) -> dict:
-        return {**self.job, "version": self.page.version, "films": len(self.films), "weekly": {**self.fetching, "day": r18.day()}}
+        return {**self.job, "version": self.page.version, "films": len(self.films), "weekly": {**self.fetching, "day": r18.day()}, "outing": self.settings.outing}
 
     def choices(self) -> dict:
         """The part of the settings the page shows."""
@@ -132,7 +132,7 @@ class Library:
                 save_json(self.data / "cache" / "details.json", {c: d for c, d in details.items() if c in codes}, small=True)
                 self._build({})
                 save_json(self.data / "library.json", asdict(self.result), small=True)
-            if settings != before:
+            if replace(settings, outing=before.outing) != before:
                 self.start(folders=folders or nfo_changed)
         return self.choices()
 

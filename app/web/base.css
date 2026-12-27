@@ -82,6 +82,11 @@ main { padding: 4px var(--side) 40px; }
 .page-tools:has(.menu[open]) { z-index: 30; }  /* over the top bar, so that a press there closes the menu too */
 .page-tools > .chip { padding: 0; border: 0; min-height: 40px; color: var(--ink); font-size: var(--t2); font-weight: 500; }
 .page-tools > .chip:hover, .page-tools > .chip.on { background: none; color: var(--accent); }
+/* 離開時自動切換 (outing.js) */
+.outing-auto { display: flex; gap: 12px; min-height: 40px; cursor: pointer; }
+.outing-auto input { flex: none; width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--accent); }
+.outing-auto b { font-weight: 600; }
+.outing-auto small { display: block; color: var(--muted); font-size: var(--t2); }
 footer { padding: 0 var(--side) 24px; }
 footer p { margin: 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--t1); }
 main h3 { margin: 28px 0 10px; font-size: var(--t3); font-weight: 600; }
