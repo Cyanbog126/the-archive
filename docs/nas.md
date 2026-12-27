@@ -11,27 +11,97 @@
 1. 在 NAS 上建一個資料夾，例如 `docker/the-archive`，裡面再建一個 `data`。
 2. 把 [`compose.yaml`](../compose.yaml) 放進 `docker/the-archive`，改三個地方：
    - `user`：你在 NAS 上的帳號編號。用 SSH 登入後打 `id` 就看得到，寫成 `uid:gid`。這個帳號要能讀影片資料夾，也要能寫入 `data`。
-   - `SHELF_PASSWORD`：管理密碼，至少 8 個字。不要用 `$`、引號和反斜線，Docker 會把它們當成別的意思，密碼就對不上。
-   - 影片資料夾：冒號前面換成你的，例如 `/volume1/影片`（群暉）、`/share/影片`（威聯通）、`/mnt/pool/影片`（TrueNAS）。有好幾個就多寫幾行，`/media/` 後面的名字不能一樣：
+   - `SHELF_PASSWORD`：管理密碼，至少 8 個字。寫在引號裡面，引號要留著。不要用 `$`、引號和反斜線，Docker 會把它們當成別的意思，密碼就對不上。
+   - 影片資料夾：冒號前面換成你的，例如 `/volume1/影片`（群暉）、`/share/影片`（威聯通）。有好幾個就多寫幾行，`/media/` 後面的名字不能一樣：
 
      ```yaml
      - /volume1/影片:/media/影片:ro
      - /volume2/電影:/media/電影:ro
      ```
+
+     路徑要跟 NAS 上的一模一樣。打錯的話，Docker 可能會自己建一個空的資料夾，程式打得開，但找不到影片。路徑裡有 `$` 的話要寫成 `$$`；有冒號、或空格後面接著 `#` 的，請先改資料夾的名字。
 3. 在 Container Manager（或 Container Station）新增專案，選這個資料夾，啟動。會用指令的話，在資料夾裡執行 `docker compose up -d`。
 4. 用瀏覽器打開 `http://NAS 的 IP 位址:8770`，輸入密碼，照畫面選資料夾、下載資料。
 5. 要用手機看，在「設定 → 手機」掃 QR code。
 
+TrueNAS 的做法不一樣，看[下一段](#truenas)。
+
 打不開的話，先看這個程式的紀錄，最後一行會寫原因。NAS 有開防火牆的話，要放行 8770 和 8771。
+
+## TrueNAS
+
+TrueNAS 是把設定貼進網頁，不用放檔案。按鈕的名稱以 TrueNAS 25.10 為準。
+
+### 安裝
+
+1. 打開 Apps。右上角寫「Apps Service Not Configured」的話，按 Configuration → **Choose Pool**，選一個儲存池。
+2. 打開 Datasets，選儲存池，按 **Add Dataset**。名稱填 `the-archive`，Dataset Preset 選 **Apps**，按 Save。設定和觀看紀錄會存在這裡。
+3. 還是在 Datasets，把兩個位置抄下來：點 `the-archive`，看右邊 Details 裡的 **Path**；再點放影片的那個，也看它的 Path。例如寫 `tank/media`，完整的路徑就是 `/mnt/tank/media`。影片在裡面的資料夾也沒關係，會一起找。
+4. Apps → Discover Apps → 右上角的 ⋮ → **Install via YAML**。名稱填 `the-archive`，貼上這段，改三個地方，按 Save：
+
+   ```yaml
+   services:
+     the-archive:
+       image: ghcr.io/cyanbog126/the-archive:latest
+       user: "568:568"
+       environment:
+         SHELF_PASSWORD: ""                  # ① 管理密碼，寫在引號裡面
+         TZ: Asia/Taipei
+       volumes:
+         - /mnt/tank/the-archive:/data       # ② 冒號前面換成 the-archive 的路徑
+         - /mnt/tank/media:/media/影片:ro    # ③ 第一個冒號前面換成影片的路徑
+       network_mode: host
+       init: true
+       restart: unless-stopped
+       read_only: true
+       tmpfs: ["/tmp:size=64m"]
+       cap_drop: [ALL]
+       security_opt: [no-new-privileges]
+   ```
+
+   - 密碼至少 8 個字，不要用 `$`、引號和反斜線。
+   - `tank` 是範例裡儲存池的名稱，你的可能不一樣。Windows 的網路磁碟機路徑（`Z:\` 或 `\\NAS\`）不能填在這裡。
+   - 冒號後面的 `/data` 和 `/media/影片` 不要動。
+5. 用瀏覽器打開 `http://NAS 的 IP 位址:8770`，輸入剛才的密碼，選 `/media/影片`，等它掃描完。
+6. 有找到影片，就可以接著下載資料。頁面寫「沒有權限讀」的話，看下一段。
+
+打不開的話：Apps 裡點 the-archive，右邊 Workloads 最下面那一列的最後一個圖示是紀錄，最後一行會寫原因。
+
+### 頁面寫「沒有權限讀」
+
+程式用的是 `apps` 這個帳號（編號 568），要讓它可以讀影片。**這會改到影片資料夾的權限，先做快照，改壞了才回得去。**
+
+1. Datasets 裡點放影片的那個，找到 Data Protection，按 **Create Snapshot**，再按 Save。
+2. 找到 Permissions，按 **Edit**。
+3. 看畫面是哪一種：
+
+**有 Add Item 按鈕（標題是 Edit ACL）**
+
+- 按 **Add Item**。Who 選 **User**，User 選 **apps**，Permissions 選 **Read**。原本列在上面的不要動。
+- 按 **Save Access Control List**，回到程式重新掃描。以後放進來的片都讀得到，但原本就在裡面的多半還是不行。
+- 原本的也要讀，就要再進來勾 **Apply permissions recursively**。**它會把裡面所有資料夾和檔案的權限，都換成跟這一頁一樣。** 只有你一個人用、裡面沒有另外設過權限，可以放心勾。有幫家人或其他程式分別設定過的，不要勾，會被蓋掉。
+
+**只有 User、Group、Other 的勾選框（標題是 Unix Permissions Editor）**
+
+- 這種沒辦法只開給 `apps`。在 Other 那一列勾 Read 和 Execute 再存檔，NAS 上的每個帳號就都讀得到。不想這樣，就先不要改。
+- 不要為了這個去按 Set ACL 換成另一種權限，原本的分享可能會連不上。
+
+（第二種還沒實際試過，是照 TrueNAS 的說明寫的。）
+
+### 以後要改設定
+
+改密碼、換資料夾：Apps 裡點 the-archive，按 **Edit**，改完按 Save 就會生效。
+
+要用「改名」，兩個地方都要改：影片那一行最後的 `:ro` 拿掉；上面 `apps` 的權限從 Read 換成 **Modify**，原本的檔案一樣要套用下去。
 
 ## 要知道的事
 
 - **不要用分享器的「連接埠轉送」或反向代理把它放到網際網路上。** 連線沒有加密。在外面要看，用 Tailscale。
 - 要用 IP 位址打開，不能用名稱。
-- 影片資料夾預設唯讀。要用「改名」，把那一行最後的 `:ro` 拿掉，再重新建立。
-- 設定檔改了以後（密碼也是），要在 Docker 裡**重新建立**專案才會生效，只按重新啟動沒有用。用指令的話是 `docker compose up -d`。
+- 影片資料夾預設唯讀。要用「改名」，把那一行最後的 `:ro` 拿掉，再重新建立，`user` 的帳號也要能修改那些檔案。少數硬碟（例如掛載進來的網路資料夾）沒辦法保證不蓋掉同名的檔案，程式就不會改，會寫出來。
+- 設定檔改了以後（密碼也是），要在 Docker 裡**重新建立**專案才會生效，只按重新啟動沒有用。用指令的話是 `docker compose up -d`。TrueNAS 是按 Edit，再按 Save。
 - 30 天沒打開的瀏覽器要重新輸入密碼。改掉密碼，所有瀏覽器都要重新登入。
-- 瀏覽器會把登入用的 Cookie 也送給同一個 IP 位址上的其他網頁服務。拿到它的人改不了設定，也動不了檔案，但看得到片庫。NAS 上不要裝來路不明的服務。
+- 瀏覽器會把登入用的 Cookie 也送給同一個 IP 位址上的其他網頁服務。拿到它的人改不了設定，也動不了檔案，但看得到片庫和資料夾的位置。NAS 上不要裝來路不明的服務。
 - 瀏覽器只能播 MP4。MKV 要在「設定 → 手機」下載播放元件。裝好後手機和 Safari 可以播，電腦的其他瀏覽器要看它支不支援；不支援的會寫「瀏覽器播不了」。AVI、WMV 播不了。
 - 設定、評分、看到哪裡都在 `data`，備份它就好。裡面有 OpenList 的令牌，沒有加密，不要傳給別人。
 
@@ -43,3 +113,7 @@
 docker compose pull
 docker compose up -d
 ```
+
+TrueNAS：Apps 的清單有 Updates 一欄，寫有新版時，點 the-archive，按 ⋮ → **Update**。（映像檔還沒公開，這一步還沒試過。）
+
+設定和觀看紀錄都在 `data`，換版不會不見。

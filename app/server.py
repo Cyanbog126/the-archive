@@ -13,6 +13,7 @@ from socketserver import TCPServer
 from urllib.parse import parse_qs
 
 from . import links, media, pictures, subtitles
+from .config import no_right, no_right_to_keep, server
 from .diskpaths import disk_path
 from .downloads import Downloads
 from .library import Library, Page
@@ -96,7 +97,17 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
         except OSError as error:
             print(f"[server] {error!r}", file=sys.stderr, flush=True)
-            self._json({"error": GONE}, 503)
+            self._json({"error": self.trouble(error)}, 503)
+
+    def trouble(self, error: OSError) -> str:
+        """Words for the user. Only on a NAS is it known what a missing right means: a film he may not read, or our own folder."""
+        if not (server() and isinstance(error, PermissionError)):
+            return GONE
+        path = os.fspath(error.filename) if isinstance(error.filename, str | os.PathLike) else ""
+        return self.no_right(path)
+
+    def no_right(self, path: str) -> str:
+        return no_right_to_keep() if Path(path).is_relative_to(self.library.data) else no_right("這個檔案")
 
     # --- who may ask ---
     def _allowed(self) -> bool:
@@ -255,7 +266,7 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, OSError) as error:
                 if not stream or len(film.files) == 1:
                     raise
-                part["error"] = GONE if isinstance(error, OSError) else str(error)
+                part["error"] = self.trouble(error) if isinstance(error, OSError) else str(error)
             parts.append(part)
         return {"parts": parts}
 

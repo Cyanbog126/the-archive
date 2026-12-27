@@ -22,7 +22,13 @@ from test_phones import IPHONE
 from test_server import OURS, asker, site as _site, started  # noqa: F401
 
 PASSWORD = "一二三四五六七八"
+READ = ("/api/status", "/api/watch", "/api/links", "/api/phones", "/api/component", "/api/openlist", "/api/rename")
 NAS = "192.168.1.50:8770"  # as the browser calls it; our end of the connection has another address, as behind Docker
+
+
+@pytest.fixture(autouse=True)
+def quick(monkeypatch):
+    monkeypatch.setattr(remote, "TURN_SECONDS", 0)
 
 
 @pytest.fixture
@@ -134,7 +140,7 @@ def test_the_cookie_alone_changes_nothing(owner):
     for key in ({}, {remote.KEY: ""}, {remote.KEY: "guess"}):
         for path in acts:
             assert owner("POST", path, {"act": "connect", "folders": [], "code": "ABC-123", "at": ""}, {**owner.stolen, **key})[0] == 401, path
-        for path in remote.OWNERS:  # the code for a new phone, the names of the files
+        for path in READ:  # the code for a new phone, the names of the files, what was watched
             assert owner("GET", path, None, {**owner.stolen, **key})[0] == 401, path
     assert owner.library.settings == before and owner.door.server is None and owner.get("/api/phones")[0] == 200
     assert "輸入管理密碼" in owner("GET", "/login", None, owner.stolen)[1].decode()  # where the page goes when it has no key
@@ -179,6 +185,32 @@ def test_a_full_disk_logs_nobody_out(data, monkeypatch):
         with pytest.raises(OSError):
             gate.enter(PASSWORD, "")
     assert gate.knows(first)
+    monkeypatch.setattr(remote.time, "time", lambda now=time.time(): now + 2 * remote.DAY)
+    gate.seen(first)  # nor does it keep the page from opening
+    assert gate.knows(first)
+
+
+def test_the_cookie_alone_does_not_make_itself_last(owner, monkeypatch):
+    now, first = [time.time()], owner.gate._browsers[0]["seen"]
+    monkeypatch.setattr(remote.time, "time", lambda: now[0])
+    now[0] += 20 * remote.DAY
+    assert owner("GET", "/", None, owner.stolen)[0] == 200 and owner("GET", "/api/status", None, owner.stolen)[0] == 401 and owner.gate._browsers[0]["seen"] == first
+    assert owner.get("/api/status")[0] == 200 and owner.gate._browsers[0]["seen"] > first  # the page itself asks at once
+    now[0] += 20 * remote.DAY
+    assert b"ABC-123" in owner("GET", "/", None, owner.stolen)[1]
+    now[0] += 20 * remote.DAY
+    assert "輸入管理密碼" in owner("GET", "/", None, owner.stolen)[1].decode()
+
+
+def test_guesses_wait_for_each_other(data, monkeypatch):
+    """However many addresses they come from."""
+    data.mkdir()
+    gate, free = Gate(data, PASSWORD), []
+    monkeypatch.setattr(remote, "TURN_SECONDS", .123)
+    monkeypatch.setattr(remote.time, "sleep", lambda seconds: free.append(gate._turn.locked()) if seconds == .123 else None)
+    with pytest.raises(remote.Refused):
+        gate.enter("no", "192.168.1.66")
+    assert free == [True] and gate.enter(PASSWORD, "192.168.1.9") and len(free) == 1
 
 
 def test_a_stranger_cannot_make_it_read_much(nas):
@@ -194,6 +226,49 @@ def test_folders_only_where_the_container_has_them(owner, monkeypatch, disk):
         (disk.root / name).mkdir()
     assert owner.act("/api/folders", {"at": str(disk.root)})[1] == {"at": str(disk.root), "up": "", "folders": [{"name": "films", "path": str(disk.root / "films")}]}
     assert owner.act("/api/folders", {"at": str(disk.root / "films")})[1]["up"] == str(disk.root)
+    assert owner.act("/api/folders", {"at": str(disk.root / "films" / "..")})[1]["up"] == ""
+    assert "找不到" in owner.act("/api/folders", {"at": str(disk.root / "gone")})[1]["error"]
+    if os.name != "nt":
+        (disk.root / "way out").symlink_to(disk.root.parent)
+        assert "Docker" in owner.act("/api/folders", {"at": str(disk.root / "way out")})[1]["error"]
+
+
+@pytest.mark.skipif(os.name == "nt" or os.getuid() == 0, reason="everything may be read there")
+def test_no_right_to_read_the_films(owner, monkeypatch, disk):
+    """It says so, and which account needs the right."""
+    monkeypatch.setattr(folders, "MEDIA", disk.root)
+    film = disk.root / "ABC-123.mp4"
+    film.chmod(0)
+    status, body, _ = owner.get("/video/ABC-123/1.mp4")
+    film.chmod(0o644)
+    assert status == 503 and f"編號 {os.getuid()} 的帳號" in json.loads(body)["error"]
+    (disk.root / "in" / "it").mkdir(parents=True)
+    for shut, at in ((disk.root, disk.root), (disk.root / "in", disk.root / "in" / "it")):
+        shut.chmod(0)
+        status, said = owner.act("/api/folders", {"at": str(at)})
+        shut.chmod(0o755)
+        assert status == 400 and "沒有權限讀" in said["error"] and f"編號 {os.getuid()} 的帳號" in said["error"]
+
+
+@pytest.mark.skipif(os.name == "nt" or os.getuid() == 0, reason="everything may be read there")
+def test_no_right_to_keep_what_he_does_is_something_else(owner):
+    owner.data.chmod(0o500)
+    status, said = owner.act("/api/watch", {"code": "ABC-123", "action": "rating", "value": 4})
+    owner.data.chmod(0o755)
+    assert status == 503 and "寫入 data" in said["error"] and "影片" not in said["error"]
+
+
+@pytest.mark.skipif(os.name == "nt" or os.getuid() == 0, reason="everything may be read there")
+def test_a_phone_does_not_learn_the_account(owner, disk):
+    owner.act("/api/phones", {"act": "connect"})
+    port = owner.door.server.server_port
+    head = {**OURS, "Host": f"192.168.1.50:{port}", "User-Agent": IPHONE}
+    head["Cookie"] = asker(port)("POST", "/api/pair", {"key": owner.door._key}, head)[2]["Set-Cookie"].partition(";")[0]
+    film = disk.root / "ABC-123.mp4"
+    film.chmod(0)
+    status, body, _ = asker(port)("GET", "/video/ABC-123/1.mp4", None, head)
+    film.chmod(0o644)
+    assert status == 503 and "沒有權限" in json.loads(body)["error"] and "帳號" not in json.loads(body)["error"]
 
 
 def test_log_out(owner):
@@ -265,6 +340,18 @@ def test_the_code_is_good_for_one_phone_that_shows_it_once_more(owner):
     owner.act("/api/phones", {"act": "connect"})
     key = owner.door._key
     assert pair() == 200
+    key = "a guess"
+    assert pair() == 403
+    key = owner.door._key
+    assert pair() == 200, "what somebody else sends does not come between the scanner and Safari"
+    owner.act("/api/phones", {"act": "connect"})
+    key = owner.door._number
+    assert pair() == 200
+    key = owner.door._key
+    assert pair() == 403, "a number is typed in the browser that stays"
+    owner.act("/api/phones", {"act": "connect"})
+    key = owner.door._key
+    assert pair() == 200
     owner.door._until -= phones.AGAIN_SECONDS
     assert pair() == 403
 
@@ -304,6 +391,7 @@ def test_the_image_has_what_the_program_calls():
 
 @pytest.mark.skipif(os.name == "nt", reason="only ever started like this in a container")
 def test_docker_stops_it_at_once(tmp_path):
+    (tmp_path / ".try").write_text("his", encoding="utf-8")
     env = {**os.environ, "SHELF_SERVER": "1", "SHELF_PASSWORD": PASSWORD, "SHELF_DATA": str(tmp_path)}
     start = "from app import phones; phones.ADDRESS = '127.0.0.1'; import sys; from app.__main__ import main; sys.exit(main())"
     program = subprocess.Popen([sys.executable, "-B", "-c", start, "--port", "0"], cwd=Path(__file__).parent.parent, env=env, stdout=subprocess.PIPE, text=True)
@@ -311,6 +399,7 @@ def test_docker_stops_it_at_once(tmp_path):
     begun = time.monotonic()
     program.send_signal(signal.SIGTERM)
     assert program.wait(5) == 0 and time.monotonic() - begun < 3
+    assert (tmp_path / ".try").read_text("utf-8") == "his" and not list(tmp_path.glob("tmp*"))
     owned = tmp_path / "owned"
     owned.mkdir()
     (owned / "owner.json").write_bytes((tmp_path / "owner.json").read_bytes())

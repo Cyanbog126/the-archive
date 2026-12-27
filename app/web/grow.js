@@ -23,7 +23,7 @@ const GROW = [  // a row for every branch. how: on (in use), ref (how the author
     { id: 'mine', name: '翻得更準', who: '我自己的做法', how: () => 'ref', kind: '參考', gain: '聽寫兩次互相對照，刪掉電腦亂編的台詞，翻完再逐句檢查。',
       needs: [['費用', '四部片約 0.03 美元'], ['需要', 'NVIDIA 顯示卡、DeepSeek 金鑰'], ['時間', 'RTX 4070 Ti 一部 13–27 分鐘']], steps: () => ['這是我自己組的，沒有做成能直接裝的程式。', SERVER ? `每一步的設定和踩過的坑，寫在${site(DOCS + 'docs/subtitles.md', '這份說明')}。` : '每一步的設定和踩過的坑，寫在程式資料夾的 <code>docs\\subtitles.md</code>，用記事本就能看。'], back: '最後也是一個字幕檔，放在影片旁邊。' },
   ], [
-    { id: 'seed', name: '種子載到電腦', who: 'qBittorrent', kind: '另外裝', gain: '手上只有種子或磁力連結時，先把片載下來。已經有習慣的下載軟體，用原本的就好。',
+    { id: 'seed', name: SERVER ? '下載種子' : '種子載到電腦', who: 'qBittorrent', kind: '另外裝', gain: '手上只有種子或磁力連結時，先把片載下來。已經有習慣的下載軟體，用原本的就好。',
       needs: [['費用', '免費'], ['限制', '太舊、沒人做種的會載不動']], steps: () => [`裝 ${site('https://www.qbittorrent.org/download', 'qBittorrent')}。`, '下載位置設成片庫的影片資料夾。'], back: '載完再按「重新掃描」。' },
     { id: 'cloud', name: '用網盤載', who: 'OpenList', how: () => linksOn ? 'on' : '', kind: '另外裝', gain: '多一個「丟連結」分頁，手機上也能貼連結，由網盤去下載。',
       needs: [['費用', 'OpenList 免費，網盤看各家'], ['需要', 'PikPak、115 或迅雷的帳號']], steps: () => [`裝 ${site('https://github.com/OpenListTeam/OpenList', 'OpenList')}，在裡面登入網盤。詳細的步驟在 ${SERVER ? site(DOCS + 'README.md', 'README') : '<code>README.md</code>'} 的「丟連結」。`, `到${goTo('settings', '設定')}的「下載」貼上網址和令牌。`], back: '下載完會自己出現在片庫。' },

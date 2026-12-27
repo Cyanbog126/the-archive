@@ -100,7 +100,7 @@ async function sendLinks() {  // one after the other, so that each has an answer
 async function askLinks() {
   clearTimeout(linksTimer);
   try {
-    const r = await fetch('/api/links', { cache: 'no-store' });
+    const r = await reach('/api/links');
     if (!r.ok) return;
     linkState = await r.json();
   } catch (e) { return; }  // the program was closed; the next press says so
@@ -131,7 +131,7 @@ function showOpenlist(said) {
 }
 async function askOpenlist() {
   try {
-    const r = await fetch('/api/openlist', { cache: 'no-store', headers: HEADERS });
+    const r = await reach('/api/openlist');
     if (r.ok) showOpenlist(await r.json());
   } catch (e) {}
 }

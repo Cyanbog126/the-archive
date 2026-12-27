@@ -2,7 +2,7 @@
 import errno
 import re
 
-from app import rename
+from app import config, rename
 from test_first_start import data
 from test_outing import needs_node, run_page
 
@@ -42,6 +42,29 @@ def test_the_settings_and_the_help():
 
 
 @needs_node
+def test_which_account_needs_the_right_to_read():
+    page = on_a_nas(0)
+    page["about"].update(unreadable=["/media/films"], denied=1, account=568)
+    said = look("R.settings()", page)
+    assert "編號 568 的帳號" in said and '<details class="fold" open>' in said
+    before = {**page, "library": [], "strays": [], "about": {**page["about"], "scanned": "2026-12-27", "folders": ["/media"]}}
+    assert "資料夾沒有權限讀" in (said := look("startFolder('now')[1]", before)) and "選錯" not in said
+    empty = {**page, "library": [], "about": {**page["about"], "scanned": "2026-12-27", "folders": ["/media"]}}
+    assert "資料夾沒有權限讀" in look("libWelcome()", empty) and "資料夾對不對" not in look("libWelcome()", empty)
+    for shown, js in ((before, "startFolder('now')[1]"), (empty, "libWelcome()"), (empty, "R.settings()")):  # a disk that is away, a path that is wrong
+        del (gone := {**shown, "about": dict(shown["about"])})["about"]["denied"]
+        assert "沒有權限" not in (said := look(js, gone)) and "硬碟有沒有接上" in said, js
+        gone["about"].update(unreadable=[], locked=2)  # nothing but files without a code that it may not open
+        assert "有 2 個影片檔沒有權限讀" in look(js, gone), js
+    page = on_a_nas(3)
+    page["about"].update(account=568, locked=31)
+    for part in ("R.settings()", "R.library()", "startFolder('done')[1]"):
+        assert "有 31 個影片檔沒有權限讀" in look(part, page), part
+    del page["about"]["server"]
+    assert "568" not in look("R.settings() + R.library()", page)
+
+
+@needs_node
 def test_the_code_for_a_phone_is_for_the_address_in_use():
     link = "{ address: '%s', away: %s, size: 21, path: '' }"
     links = f"{{ number: '123456', links: [{link % ('100.99.1.2:8771', 'true')}, {link % ('192.168.1.50:8771', 'false')}] }}"
@@ -59,6 +82,14 @@ def test_a_folder_that_is_only_for_reading(monkeypatch):
     assert ":ro" in rename._says(error, move)
 
 
+def test_no_right_to_rename(monkeypatch):
+    move, error = rename.Move("/media", "a.mp4", "ABC-123.mp4", (0, 0)), PermissionError(errno.EACCES, "Permission denied")
+    assert "正在使用中" in rename._says(error, move)
+    monkeypatch.setenv("SHELF_SERVER", "1")
+    said = rename._says(error, move)
+    assert "正在使用中" not in said and f"編號 {config.account()} 的帳號" in said and "可以修改" in said
+
+
 @needs_node
 def test_the_page_shows_its_key_and_a_phone_has_none():
     send = "(() => { const at = {}; for (const [k, v] of Object.entries(HEADERS)) at[k] = v; return at; })()"
@@ -68,3 +99,17 @@ def test_the_page_shows_its_key_and_a_phone_has_none():
     phone["about"] = {"phone": True, "server": True}
     headers, links, words = look(f"[{send}, R.links ? (linksOn = false, R.links()) : '', DESK]", phone)
     assert "X-Shelf-Key" not in headers and words == "管理頁" and "電腦" not in links
+
+
+@needs_node
+def test_whoever_is_not_known_any_more_goes_to_the_first_page():
+    js = """const leave = process.exit; process.exit = () => {};
+(async () => {
+  globalThis.fetch = async () => ({ status: 401, ok: false, json: async () => ({ error: 'no' }) });
+  const to = {};
+  for (const [name, act] of Object.entries({ askRen, askPhones, askMkv, askLinks, askOpenlist, askJob, watch: () => askWatch({}), ask: () => ask('/api/scan', {}) })) { location.href = ''; await act(); to[name] = location.href; }
+  console.log(JSON.stringify(to));
+  leave();
+})();"""
+    to = run_page(js, on_a_nas(), {"shelf-key": "abc"})
+    assert len(to) == 8 and set(to.values()) == {"/login"}

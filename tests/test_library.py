@@ -1,10 +1,11 @@
 """The whole job: folders -> films -> details -> page."""
 import json
+import os
 import time
 
 import pytest
 
-from app.library import SILENT_LIMIT, Library
+from app.library import SILENT_LIMIT, Library, _below
 from app.sources import BY_ID, web
 from conftest import weekly_file
 from test_sources import FILM
@@ -18,6 +19,70 @@ def finished(library: Library) -> Library:
         assert time.monotonic() < end, library.status()
         time.sleep(.005)
     return library
+
+
+@pytest.mark.skipif(os.name == "nt" or os.getuid() == 0, reason="everything may be read there")
+def test_a_film_that_may_not_be_opened_is_counted_on_a_nas(tmp_path, disk, monkeypatch):
+    disk.film("ABC-123.mp4"), disk.film("ABC-124.mp4").chmod(0)
+    monkeypatch.setattr("app.config.server", lambda: True)
+    library = Library(tmp_path / "data")
+    library.change({"folders": [str(disk.root)]})
+    about = shown(finished(library))["about"]
+    assert about["locked"] == 1 and about["account"] == os.getuid() and not about["unreadable"]
+    again = Library(tmp_path / "data")
+    again.start(folders=False)
+    assert shown(finished(again))["about"]["locked"] == 1, "kept in the list on the disk"
+    disk.film("mystery.mp4", 50).chmod(0)  # not in any list
+    disk.film("other/ABC-125.mp4").chmod(0)
+    library.start()
+    assert shown(finished(library))["about"]["locked"] == 2
+    library.name_files("-", film="ABC-125")  # he does not want to see it
+    library.start()
+    assert shown(finished(library))["about"]["locked"] == 1
+    (disk.root / "ABC-124.mp4").chmod(0o644)
+    library.start()
+    assert "locked" not in shown(finished(library))["about"]
+
+
+@pytest.mark.skipif(os.name == "nt" or os.getuid() == 0, reason="everything may be read there")
+def test_what_lies_beside_a_film_is_read_once_it_may_be(tmp_path, disk):
+    """The right to read changes neither size nor date of a file."""
+    disk.film("ABC-123.mp4")
+    beside = disk.text("ABC-123.nfo", NFO.format("ABC-123"))
+    beside.chmod(0)
+    library = Library(tmp_path / "data")
+    library.change({"folders": [str(disk.root)]})
+    assert "溫室的來信" not in json.dumps(shown(finished(library)), ensure_ascii=False)
+    beside.chmod(0o644)
+    library.start()
+    assert "溫室的來信" in json.dumps(shown(finished(library)), ensure_ascii=False)
+
+
+@pytest.mark.skipif(os.name == "nt" or os.getuid() == 0, reason="everything may be read there")
+def test_a_folder_that_is_gone_is_not_one_without_the_right(tmp_path, disk):
+    (disk.root / "shut").mkdir()
+    disk.film("gone/ABC-123.mp4")
+    library = Library(tmp_path / "data")
+    library.change({"folders": [str(disk.root / "gone"), str(disk.root / "shut")]})
+    finished(library)
+    (disk.root / "gone").rename(disk.root / "away")
+    library.start()
+    about = shown(finished(library))["about"]
+    assert about["unreadable"] and "denied" not in about
+    (disk.root / "shut").chmod(0)
+    library.start()
+    about = shown(finished(library))["about"]
+    (disk.root / "shut").chmod(0o755)
+    assert len(about["unreadable"]) == 2 and about["denied"] == 1
+
+
+def test_below_many_roots():
+    here = os.path.abspath(os.sep)
+    root = lambda *parts: os.path.join(here, *parts)  # noqa: E731
+    inside = _below((root("films", "a"), root("films", "b") + os.sep))
+    assert inside(root("films", "a")) and inside(root("films", "a", "x", "y.mp4")) and inside(root("films", "b", "y.mp4"))
+    assert not inside(root("films")) and not inside(root("films", "ab")) and not inside(os.path.join("films", "a")) and not inside("")
+    assert not _below(())(root("films")) and _below((here,))(root("films"))
 
 
 def shown(library: Library) -> dict:

@@ -58,7 +58,7 @@ function showRen() {
 }
 async function askRen() {
   try {
-    const r = await fetch('/api/rename', { cache: 'no-store', headers: HEADERS });
+    const r = await reach('/api/rename');
     if (!r.ok) return;
     const said = await r.json();
     ren = { ...said, rows: said.rows.map(row => ({ ...row, pick: !row.why && (renHand.get(row.id) ?? !row.doubt) })) };

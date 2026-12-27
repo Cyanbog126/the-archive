@@ -194,9 +194,11 @@ class Door:
             scanned, typed = [hmac.compare_digest(key.encode(), right.encode()) for right in (self._key, self._number)]
             if any(self._came):
                 first, token = self._came
+                if not (scanned and address == first and self.knows(token)):
+                    return ""
                 if config.server():
-                    self._tries -= 1
-                return token if scanned and address == first and self.knows(token) else ""
+                    self._tries = 0
+                return token
             if not (scanned or typed):
                 self._tries -= 1
                 return ""
@@ -206,7 +208,7 @@ class Door:
             self.phones = (*self.phones, Phone(secrets.token_hex(4), name, f"{datetime.now():%Y-%m-%d}", _hash(token)))[-MOST_PHONES:]
             self._save()
             if config.server():  # behind Docker or Tailscale every phone may come from the same address, so it says little: once more, and soon
-                self._until, self._tries = min(self._until, time.monotonic() + AGAIN_SECONDS), 1
+                self._until, self._tries = min(self._until, time.monotonic() + AGAIN_SECONDS), int(scanned)  # nobody types a number in the scanner
             return token
 
     def knows(self, token: str) -> bool:
@@ -248,6 +250,9 @@ class PhoneHandler(InNetwork):
 
     def _known(self) -> bool:
         return self.door.knows(self._token())
+
+    def no_right(self, path: str) -> str:
+        return "沒有權限讀這個檔案。到管理頁按「重新掃描」，會寫要怎麼處理"  # which account it is, is nothing for a phone
 
     def _get(self) -> None:
         if self._known():

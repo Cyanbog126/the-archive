@@ -29,7 +29,10 @@ class FileFacts:
         # An NFO cached before series were read needs one fresh read when the disk is back.
         current = isinstance(old, list) and len(old) == 3 and old[:2] == stamp
         if not current or (kind == "nfo" and isinstance(old[2], dict) and "code" in old[2] and "series" not in old[2]):
-            old, self.news = [*stamp, read(path)], True
+            found = read(path)
+            if not found and not os.access(disk_path(path), os.R_OK):
+                return found  # when it gets the right to read it, neither size nor date will tell
+            old, self.news = [*stamp, found], True
         self.used[key] = old
         return old[2]
 

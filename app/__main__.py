@@ -3,6 +3,7 @@ import argparse
 import os
 import signal
 import sys
+import tempfile
 import webbrowser
 
 from . import config, remote
@@ -28,8 +29,7 @@ def main() -> int:
     try:
         data.mkdir(parents=True, exist_ok=True)
         if config.server():  # better now than when he has typed the password
-            (data / ".try").write_text("", encoding="utf-8")
-            (data / ".try").unlink()
+            tempfile.NamedTemporaryFile(dir=data).close()
         gate = remote.Gate(data, os.environ.get("SHELF_PASSWORD", "")) if config.server() else None
     except ValueError as error:  # no password
         print(error, file=sys.stderr, flush=True)

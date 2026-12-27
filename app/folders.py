@@ -6,12 +6,12 @@ import sys
 import threading
 from pathlib import Path
 
-from .config import ROOT, server
+from .config import ROOT, no_right, server
 from .diskpaths import disk_path
 
 HIDDEN = frozenset(("$recycle.bin", "system volume information", "$windows.~bt", "windows", "programdata", "recovery"))
 USUAL = ("Videos", "Downloads", "Desktop")  # where people keep films, in the folder of the user
-HIDDEN_ON_NAS = frozenset(("@eadir", "#recycle", "@recycle", "#snapshot", "@recently-snapshot"))  # scan.py passes them by as well
+HIDDEN_ON_NAS = frozenset(("@eadir", "#recycle", "@recycle", "#snapshot", "@recently-snapshot", "lost+found", "$recycle.bin", "system volume information"))  # scan.py passes them by as well
 MEDIA = Path("/media")  # where the container finds the folders of the NAS (compose.yaml)
 _window = threading.Lock()  # one at a time
 
@@ -30,15 +30,19 @@ def inside(at: str) -> dict:
     """{"at", "up", "folders": [{name, path}]}; without a place the disks. ValueError with words for the user."""
     if not at:
         return {"at": "", "up": "", "folders": [{"name": str(p), "path": str(p)} for p in _starts()]}
-    here, hidden = Path(at), HIDDEN | HIDDEN_ON_NAS if server() else HIDDEN
-    if server() and not Path(os.path.normpath(here)).is_relative_to(MEDIA):
+    here, hidden, marks = (Path(os.path.normpath(at)), HIDDEN_ON_NAS, ".") if server() else (Path(at), HIDDEN, (".", "$"))
+    if server() and not (here.is_relative_to(MEDIA) and Path(os.path.realpath(here)).is_relative_to(os.path.realpath(MEDIA))):
         raise ValueError(f"這裡看得到的只有 {MEDIA} 底下。別的資料夾要先寫進 Docker 設定檔")
-    if not here.is_absolute() or not disk_path(here).is_dir():
+    if not here.is_absolute():
         raise ValueError(f"找不到這個資料夾：{at}")
     try:
         with os.scandir(disk_path(here)) as entries:
-            names = sorted((e.name for e in entries if not e.name.startswith((".", "$")) and e.name.lower() not in hidden and _is_folder(e)), key=str.lower)
+            names = sorted((e.name for e in entries if not e.name.startswith(marks) and e.name.lower() not in hidden and _is_folder(e)), key=str.lower)
+    except (FileNotFoundError, NotADirectoryError) as error:
+        raise ValueError(f"找不到這個資料夾：{at}") from error
     except OSError as error:
+        if server() and isinstance(error, PermissionError):
+            raise ValueError(no_right(f" {at} ")) from error
         raise ValueError(f"打不開這個資料夾：{at}") from error
     return {"at": str(here), "up": "" if here.parent == here or server() and here == MEDIA else str(here.parent), "folders": [{"name": n, "path": str(here / n)} for n in names]}
 

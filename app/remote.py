@@ -2,7 +2,7 @@
 wants it has to know the password. The password is set where the program is started (SHELF_PASSWORD) and never written down here.
 
 A browser that logged in holds two things. The cookie opens the page. But browsers send a cookie to every program at the same address, whatever its port, and a NAS has many: so
-everything the page does, and what only the owner may read, also takes a key that the page keeps in its localStorage, which belongs to this port alone."""
+everything under /api/, what the page does and what it reads, also takes a key that the page keeps in its localStorage, which belongs to this port alone."""
 import hashlib
 import hmac
 import secrets
@@ -14,7 +14,7 @@ from pathlib import Path
 from . import page, phones
 from .desk import Desk
 from .files import load_own, save_json
-from .phones import TRIES, InNetwork, by_number, cookie_in
+from .phones import COOKIE_SECONDS, TRIES, InNetwork, by_number, cookie_in
 from .rename import Renames
 from .server import ALONE, HTML, Act, Refused, Server, listen, text_of
 
@@ -22,11 +22,11 @@ COOKIE = "shelf-owner"
 LEAST_LETTERS = 8
 WAIT_SECONDS, LONGEST_WAIT = 60, 900  # after so many wrong passwords there is no other try for a while from that address, each time for longer
 MOST_ADDRESSES = 1000
+TURN_SECONDS = .2        # one wrong password after the other, however many addresses they come from
 IDLE_SECONDS = 30 * 24 * 3600  # a browser that has not opened the page for so long has to log in again
 DAY = 24 * 3600
 MOST_LOG_IN = 16 << 10  # bytes
 KEY = "X-Shelf-Key"
-OWNERS = frozenset(("/api/phones", "/api/component", "/api/openlist", "/api/rename"))  # what is only read there, but not by somebody who has nothing but the cookie
 MOST_BROWSERS = 20
 ROUNDS = 200_000
 BY_NUMBER = "請用 IP 位址打開這個網頁，例如 http://192.168.1.50:8770"
@@ -48,7 +48,7 @@ class Gate:
         if len(password) < LEAST_LETTERS:
             raise ValueError(f"還沒設定密碼，或是太短。請在 Docker 的設定檔（compose.yaml）把 SHELF_PASSWORD 改成至少 {LEAST_LETTERS} 個字，再重新建立這個專案。")
         self.path, self._password = data / "owner.json", password
-        self._lock = threading.Lock()
+        self._lock, self._turn = threading.Lock(), threading.Lock()
         self._wrong: dict[str, tuple[int, float]] = {}  # address -> how many wrong ones, and until when it has to wait
         kept = load_own(self.path)
         salt, proof, browsers = (kept.get(key) for key in ("salt", "proof", "browsers"))
@@ -71,6 +71,14 @@ class Gate:
 
     def enter(self, password: str, address: str) -> tuple[str, str]:
         """-> what the cookie of this browser shall hold, and the key for its page."""
+        with self._turn:
+            try:
+                return self._enter(password, address)
+            except Refused:
+                time.sleep(TURN_SECONDS)
+                raise
+
+    def _enter(self, password: str, address: str) -> tuple[str, str]:
         with self._lock:
             self.wait(address)
             if not hmac.compare_digest(password.encode("utf-8", "surrogatepass"), self._password.encode("utf-8", "surrogatepass")):
@@ -104,11 +112,16 @@ class Gate:
         return browser is not None and hmac.compare_digest(browser["key"], _quick(key))
 
     def seen(self, token: str) -> None:
-        """It is in use. Written down once a day."""
+        """It is in use. Written down once a day; when that does not work, the page opens all the same."""
         with self._lock:
             browser, now = self._browser(token), int(time.time())
             if browser and abs(now - browser["seen"]) >= DAY:
-                self._keep(tuple({**b, "seen": now} if b is browser else b for b in self._browsers))
+                browsers = tuple({**b, "seen": now} if b is browser else b for b in self._browsers)
+                try:
+                    self._keep(browsers)
+                except OSError as error:
+                    print(f"[login] {self.path} 寫不進去：{error}", file=sys.stderr, flush=True)
+                    self._browsers = browsers
 
     def leave(self, token: str) -> None:
         with self._lock:
@@ -149,17 +162,20 @@ class Remote(InNetwork, Desk):
         path, known = self.path.partition("?")[0], self._known()
         if path == "/login" or path == "/" and not known:  # /login: the page has lost its key
             return self._send(200, page.login().encode(), HTML, ALONE)
-        if not known or path in OWNERS and not self._opened():
+        if not known or path.startswith("/api/") and not self._opened():
             raise Refused(401, FIRST_LOG_IN)
         super()._get()
 
     def _opened(self) -> bool:
-        return self.gate.opens(self._token(), self.headers.get(KEY, ""))
+        """Only this counts as being in use: whoever has nothing but the cookie cannot make it last."""
+        token = self._token()
+        if not self.gate.opens(token, self.headers.get(KEY, "")):
+            return False
+        self.gate.seen(token)
+        return True
 
     def _page(self, extra: dict[str, str] | None = None) -> None:
-        token = self._token()
-        self.gate.seen(token)
-        super()._page({**(extra or {}), "Set-Cookie": _cookie(token, IDLE_SECONDS)})  # so that it never runs out for a browser in use
+        super()._page({**(extra or {}), "Set-Cookie": _cookie(self._token(), COOKIE_SECONDS)})  # so that it never runs out for a browser in use; the gate knows when it was idle for too long
 
     def write_film(self, piece: bytes) -> None:
         if not self._known():  # logged out while the film ran
@@ -172,7 +188,7 @@ class Remote(InNetwork, Desk):
             address = self.client_address[0]
             self.gate.wait(address)
             token, key = self.gate.enter(text_of(self._wish(MOST_LOG_IN), "password"), address)
-            return self._json({"ok": True, "key": key}, extra={"Set-Cookie": _cookie(token, IDLE_SECONDS)})
+            return self._json({"ok": True, "key": key}, extra={"Set-Cookie": _cookie(token, COOKIE_SECONDS)})
         if not self._opened():
             self.close_connection = True  # its words stay unread
             raise Refused(401, FIRST_LOG_IN)

@@ -160,11 +160,8 @@ def test_a_file_that_came_in_the_last_moment_is_safe(shelf, disk, monkeypatch):
     assert one.names() == ["ABC-123.mp4", "x@abc-123.mp4", "x@abc-123.srt"] and (disk.root / "ABC-123.mp4").read_text(encoding="utf-8") == "mine" and not one.renames.batches
 
 
-@pytest.mark.parametrize("order", ["of this system", "unknown here"])
-def test_a_download_that_comes_this_very_moment_is_not_replaced(shelf, disk, monkeypatch, order):
+def test_a_download_that_comes_this_very_moment_is_not_replaced(shelf, disk, monkeypatch):
     """Between the last look and the renaming itself: only the system can see to that."""
-    if order == "unknown here" and os.name == "nt":
-        pytest.skip("Windows always knows it")
     disk.film("x@abc-123.mp4"), disk.film("x@abc-124.mp4")
     one, really, looked = shelf(), rename.move_file, []
 
@@ -174,8 +171,6 @@ def test_a_download_that_comes_this_very_moment_is_not_replaced(shelf, disk, mon
             Path(new).write_text("a download", encoding="utf-8")
         really(old, new)
     monkeypatch.setattr(rename, "move_file", move)
-    if order == "unknown here":
-        monkeypatch.setattr(newname, "_ordered", lambda old, new: errno.EINVAL)
     last = one.do()
     assert last["films"] == 1 and last["failed"] == [{"code": "ABC-123", "why": "資料夾裡已經有 ABC-123.mp4"}] and len(looked) == 2
     assert (disk.root / "ABC-123.mp4").read_text(encoding="utf-8") == "a download" and one.names() == ["ABC-123.mp4", "ABC-124.mp4", "x@abc-123.mp4"]
@@ -185,11 +180,7 @@ def test_a_download_that_comes_this_very_moment_is_not_replaced(shelf, disk, mon
 def test_a_disk_that_can_promise_nothing(shelf, disk, monkeypatch):
     disk.film("x@abc-123.mp4")
     one, before = shelf(), disk.files()
-
-    def no_links(old, new):
-        raise PermissionError(errno.EPERM, "Operation not permitted")
     monkeypatch.setattr(newname, "_ordered", lambda old, new: errno.EINVAL)
-    monkeypatch.setattr(newname.os, "link", no_links)
     assert "沒辦法保證不蓋掉" in one.do()["failed"][0]["why"] and disk.files() == before
 
 
@@ -495,3 +486,24 @@ def test_a_typed_code_with_two_words_lasts_through_a_new_name_and_back(shelf, di
     assert one.undo()["films"] == 1 and "ABC-DE-123 old name.mp4" in one.names()
     one.look()
     assert set(one.library.films) == {"ABC-DE-123", "DE-124"}
+
+
+def test_two_names_that_differ_only_in_their_letters(shelf, disk):
+    """Two files on Linux, one on Windows and most Macs."""
+    disk.film("abc-123.mp4")
+    if (disk.root / "ABC-123.mp4").exists():
+        pytest.skip("this disk takes both for one name")
+    disk.text("ABC-123.mp4", "mine")
+    assert "已經有 ABC-123.mp4" in why(shelf())
+
+
+def test_no_scan_begins_when_the_program_ends(shelf, disk, monkeypatch):
+    disk.film("x@abc-123.mp4")
+    one, really, scans = shelf(), rename.move_file, []
+
+    def move(old, new):
+        one.library.closing = True
+        really(old, new)
+    monkeypatch.setattr(rename, "move_file", move)
+    monkeypatch.setattr(one.library, "_scan", lambda: scans.append(1))
+    assert one.do()["films"] == 1 and not scans and one.names() == ["ABC-123.mp4"]

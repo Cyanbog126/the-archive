@@ -26,6 +26,8 @@ button:disabled { opacity: .6; }
 const say = document.getElementById('say'), form = document.querySelector('form'), press = form.querySelector('button');
 form.addEventListener('submit', async e => {
   e.preventDefault();
+  try { localStorage.setItem('shelf-key', ''); }
+  catch { say.textContent = '這個瀏覽器不讓網頁記住登入。請允許這個網站儲存資料，或換一個瀏覽器。'; return; }
   press.disabled = true;
   try {
     const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Shelf': '1' }, body: JSON.stringify({ password: form.password.value }) });

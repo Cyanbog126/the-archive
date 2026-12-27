@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path, PurePath
 
 from . import names, pictures, subtitles
-from .config import server
+from .config import no_right_to_change, server
 from .diskpaths import disk_path
 from .files import load_own, save_json
 from .library import Library
@@ -159,7 +159,7 @@ def _check(films: list[Move], beside: list[Move], here: _Folder, sizes: dict[str
     for m in (*films, *beside):
         if goals.count(m.new.lower()) > 1:
             raise Refused(f"有兩個檔案都會變成 {m.new}")
-        if m.new.lower() in here.low and m.new.lower() != m.old.lower():
+        if m.new in here.names or m.new.lower() in here.low and m.new.lower() != m.old.lower():  # Linux tells ABC-123.srt from abc-123.srt
             raise Refused(f"資料夾裡已經有 {m.new}")
 
 
@@ -245,6 +245,8 @@ def _says(error: OSError, move: Move) -> str:
     if error.errno == errno.EROFS:
         return "影片資料夾是唯讀的。要改名，先把 Docker 設定檔裡影片那一行最後的 :ro 拿掉" if server() else "這個硬碟是唯讀的"
     if isinstance(error, PermissionError):
+        if server():  # Linux renames a film that is being played, too
+            return no_right_to_change(f" {move.old} ")
         return f"{move.old} 正在使用中（是不是在播放或做種？），或是沒有權限改"
     return f"找不到 {move.old}" if isinstance(error, FileNotFoundError) else f"{move.old} 改不了：{error.strerror or error}"
 

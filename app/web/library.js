@@ -273,14 +273,14 @@ function renderLibrary() {
       <div class="lib-tag-head-meta"><span>${selTags.length ? `已選 ${selTags.length} 個 · 符合 ${rows.length} 部` : `可複選（須同時符合）· ${rows.length} 部`}</span>${selTags.length ? '<button class="ctl" type="button" data-lib-clear-tags-only="1">清除標籤</button>' : ''}</div>
       <input class="lib-tag-filter" type="search" placeholder="篩選標籤（中文、俗稱或日文）" aria-label="篩選片庫標籤" value="${esc(state.libTagFilter || '')}"></div>
       <div class="lib-actors lib-tag-list" role="group" aria-label="片庫標籤列表">${libTagDrawerRows(libTagTotal, libTagCount, selTagSet)}</div></aside>
-    <section class="lib-main" aria-label="片庫作品">${bar}${ABOUT.offline && !isOuting() ? `<p class="note">有 ${num(ABOUT.offline)} 部影片暫時讀不到全部檔案，先保留上次的資料。請確認硬碟或資料夾後重新掃描。</p>` : ''}${weeklyHint()}${tagSummary}${grid}</section></div>`;
+    <section class="lib-main" aria-label="片庫作品">${bar}${ABOUT.offline && !isOuting() ? `<p class="note">有 ${num(ABOUT.offline)} 部影片暫時讀不到全部檔案，先保留上次的資料。${SERVER ? unreadSays() : '請確認硬碟或資料夾後重新掃描。'}</p>` : ''}${isOuting() ? '' : lockedHtml()}${weeklyHint()}${tagSummary}${grid}</section></div>`;
 }
 R.library = renderLibrary;
 // Nothing to show yet: what to do about it
 function libWelcome() {
   if (PHONE) return `<div class="empty welcome"><h2>片庫還是空的</h2><p>在${DESK}選好影片資料夾、掃描完，這裡就會出現。</p></div>`;
   const none = !(D.about?.folders || []).length;
-  return `<div class="empty welcome"><h2>${none ? '還沒有片庫' : '資料夾裡還沒找到影片'}</h2><p>${none ? '選你放影片的資料夾，程式會認出番號，補上封面、書背、女優和標籤。掃描只看，不會動到任何檔案。' : '看看設定裡的資料夾對不對，再掃描一次。認不出番號的檔案在「未查到」。'}</p>
+  return `<div class="empty welcome"><h2>${none ? '還沒有片庫' : '資料夾裡還沒找到影片'}</h2><p>${none ? '選你放影片的資料夾，程式會認出番號，補上封面、書背、女優和標籤。掃描只看，不會動到任何檔案。' : SERVER && ABOUT.unreadable?.length ? unreadSays() : `看看設定裡的資料夾對不對，再掃描一次。${SERVER ? emptySays : ''}認不出番號的檔案在「未查到」。`}</p>${lockedHtml()}
     <button class="primary" type="button" data-go="${none ? 'start' : 'settings'}">${none ? '開始用' : '打開設定'}</button></div>`;
 }
 function setTagDrawer(open) {  // it lies beside the list, so the list stays as it is

@@ -77,7 +77,7 @@ R.settings = () => {
     `<ul class="folders">${FOLDERS.map(f => `<li><span>${esc(f)}</span><button class="ctl" type="button" data-folder-remove="${esc(f)}">移除</button></li>`).join('')}</ul><div data-films-picker>${filmsPicker()}</div>`)}
   ${setPart('掃描', '新增影片以後，按一下就會找到。重開程式也會自己掃。', `<div data-job>${jobHtml()}</div>
     <button class="primary" type="button" data-scan="1"${FOLDERS.length && !jobRuns() ? '' : ' disabled'}>${ABOUT.scanned ? '重新掃描' : '開始掃描'}</button>
-    ${unread.length ? `<details class="fold"><summary>${unread.length} 個地方讀不到</summary><ul class="folders">${unread.map(p => `<li><span>${esc(p)}</span></li>`).join('')}</ul></details>` : ''}`)}
+    ${lockedHtml()}${unread.length ? `<details class="fold"${SERVER && !D.library.length ? ' open' : ''}><summary>${unread.length} 個地方讀不到</summary>${SERVER ? `<p class="note">${unreadSays()}</p>` : ''}<ul class="folders">${unread.map(p => `<li><span>${esc(p)}</span></li>`).join('')}</ul></details>` : ''}`)}
   ${setPart('資料來源', '片名優先選含日文假名的版本，演員和標籤優先用 r18.dev、Jav321，其他欄位依序取用。載入網路圖片時，圖片網站可能知道你看的是哪一部。勾了「要上網」的，會把番號送到那個網站去查。', `<ol class="sources">${SOURCES.map(sourceHtml).join('')}</ol>`)}
   ${setPart('手機', '掃 QR code 就能在手機上看，不用裝東西。手機上不能改設定。' + `${PC.trimStart()}要開著。`, `<div data-phones>${phonesHtml()}</div><div class="phone-mkv" data-mkv>${mkvHtml()}</div>`)}
   ${setPart('下載', '選用。接上 <a href="https://github.com/OpenListTeam/OpenList" target="_blank" rel="noreferrer">OpenList</a> 後會多一個「丟連結」分頁：貼上磁力連結，用 PikPak、115、迅雷或 qBittorrent 下載。網盤的帳號密碼都留在 OpenList。',
@@ -149,7 +149,7 @@ async function askJob() {
   clearTimeout(jobTimer);
   const ran = jobRuns();
   try {
-    const r = await fetch('/api/status', { cache: 'no-store' });
+    const r = await reach('/api/status');
     if (r.ok) ({ weekly = weekly, ...job } = await r.json());
     setLinksOn(!!job.links); setMkvOn(!!job.mkv);
   } catch (e) { return; }  // the program was closed; the next press says so
@@ -224,7 +224,7 @@ function settingsClick(e) {  // -> whether the press was for this page
     || press('source-up', d => moveSource(d.sourceUp, -1))
     || press('source-down', d => moveSource(d.sourceDown, 1))
     || press('update', () => checkProgram(e.target.closest('[data-update]')))
-    || press('logout', async () => { if (await send('/api/logout', {})) location.reload(); })
+    || press('logout', async () => { if (!await send('/api/logout', {})) return; try { localStorage.removeItem('shelf-key'); } catch {} location.reload(); })
     || press('support', copySupport)
     || press('retry', () => retryTitle(e.target.closest('[data-retry]')))
     || press('scan', async () => { if (await send('/api/scan', {})) askJob(); })

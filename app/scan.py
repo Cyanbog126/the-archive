@@ -21,7 +21,7 @@ from .names import BURNED_WORDS, LTX, RESTORED, Name, named, noted, read, read_p
 
 VIDEOS = frozenset(".mp4 .m4v .mkv .avi .wmv .mov .ts .m2ts .mpg .mpeg .webm .flv .rmvb .rm .vob .iso .asf .f4v .3gp .divx".split())
 PLAYABLE = frozenset((".mp4", ".m4v"))  # by every browser, also on a phone
-SKIP_FOLDERS = frozenset(("$recycle.bin", "system volume information", "@eadir", "#recycle", "@recycle", "#snapshot", "@recently-snapshot", "extrafanart", "behind the scenes", "node_modules"))
+SKIP_FOLDERS = frozenset(("$recycle.bin", "system volume information", "@eadir", "#recycle", "@recycle", "#snapshot", "@recently-snapshot", "lost+found", "extrafanart", "behind the scenes", "node_modules"))
 TRAILER = re.compile(r"(?:^|[-_. ])(?:sample|trailer|preview)(?:$|[-_. ])|預告|予告|サンプル", re.I)
 PART_FOLDER = re.compile(r"(?:cd|part|disc|disk)[\s_-]*([1-9])", re.I)
 NUMBER = re.compile(r"(?<!\bv)\d+")  # v2 is another version, not a part
@@ -131,6 +131,8 @@ class Report:
     strays: list[Stray] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
     unreadable: list[str] = field(default_factory=list)
+    denied: list[str] = field(default_factory=list)  # those of them that it has no right to read; the others are away or broken
+    locked: int = 0  # files of the films and strays that are there but may not be opened
     seconds: float = 0.0
 
 
@@ -187,7 +189,12 @@ def _added(st: os.stat_result) -> str:
         return ""
 
 
-def _folders(root: Path, unreadable: list[str], seen: Callable[[int], None]) -> Iterator[_Folder]:
+def _folders(root: Path, report: Report, seen: Callable[[int], None]) -> Iterator[_Folder]:
+    def unread(path: Path, error: OSError) -> None:
+        report.unreadable.append(str(path))
+        if isinstance(error, PermissionError):
+            report.denied.append(str(path))
+
     waiting, count = [(root, PurePath())], 0
     while waiting:
         path, inside = waiting.pop()
@@ -215,10 +222,10 @@ def _folders(root: Path, unreadable: list[str], seen: Callable[[int], None]) -> 
                             here.names["nfo"].append(entry.name)
                         elif end.lower() in pictures.KINDS:
                             here.names["picture"].append(entry.name)
-                    except OSError:
-                        unreadable.append(str(path / entry.name))
-        except OSError:
-            unreadable.append(str(path))
+                    except OSError as error:
+                        unread(path / entry.name, error)
+        except OSError as error:
+            unread(path, error)
             continue
         if here.videos:
             yield here
@@ -357,11 +364,13 @@ def scan(roots: list[str], *, known: Callable[[str], bool] | None = None, said: 
          said_path: Callable[[str, int], str] | None = None,
          language: Callable[[str], str] | None = None, read_nfo: Callable[[str], dict | None] | None = None,
          runtime: Callable[[str], int] | None = None,
-         measure: Callable[[str], dict | None] | None = None, seen: Callable[[int], None] = lambda n: None, arriving: tuple[str, ...] = ()) -> Report:
+         measure: Callable[[str], dict | None] | None = None, seen: Callable[[int], None] = lambda n: None, arriving: tuple[str, ...] = (),
+         may_open: Callable[[str], bool] = lambda path: True) -> Report:
     """known: whether a source has a film under a code. said: the code the user typed for a file (name, bytes), "" when none, NOT_MINE to leave it out.
     said_path: the same with a full path, also used for skipped files.
     language, read_nfo and measure may come from a cache. seen: told now and then how many film files there are so far.
-    arriving: ends of the paths of files that are still being written; they wait for the next scan."""
+    arriving: ends of the paths of files that are still being written; they wait for the next scan.
+    may_open: whether the program has the right to read a file. One without it is still listed, and counted in `locked`."""
     began, report = time.monotonic(), Report()
     language = language or (lambda path: subtitles.language(Path(path)))
     read_nfo = read_nfo or (lambda path: nfo.read(Path(path)))
@@ -377,7 +386,7 @@ def scan(roots: list[str], *, known: Callable[[str], bool] | None = None, said: 
         return notes.get(path, {})
 
     for root in roots:
-        for folder in _folders(Path(root), report.unreadable, seen):
+        for folder in _folders(Path(root), report, seen):
             for file in folder.videos:
                 path = PurePath(file.path)
                 if (same := os.path.normcase(os.path.abspath(file.path))) in taken or path.as_posix().endswith(arriving):
@@ -431,5 +440,7 @@ def scan(roots: list[str], *, known: Callable[[str], bool] | None = None, said: 
             nfo=next(filter(None, (f.nfo for v in versions for f in v)), ""),
             pictures=tuple(dict.fromkeys(p for v in versions if not any(f.mismatch for f in v) for p in _pictures(v, len(codes_in[v[0].folder.path]))))))
     report.films.sort(key=shelf_order)
+    shown = [*(f for film in report.films for copy in film.copies for f in copy.files), *(s.file for s in report.strays)]
+    report.locked = sum(not may_open(file.path) for file in shown)
     report.seconds = time.monotonic() - began
     return report

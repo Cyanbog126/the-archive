@@ -22,6 +22,24 @@ def says(text: str) -> str:
     return text.replace("電腦", "管理頁") if server() else text
 
 
+def account() -> int:
+    """The number of the account it runs as. Windows has none; only the tests ask there."""
+    return os.getuid() if hasattr(os, "getuid") else 0
+
+
+def no_right(what: str) -> str:
+    """The commonest thing that goes wrong on a NAS: the account in the settings of the container may not read the films."""
+    return f"沒有權限讀{what}。請在 NAS 上讓編號 {account()} 的帳號（Docker 設定檔裡的 user）可以讀取影片資料夾和裡面的檔案"
+
+
+def no_right_to_change(what: str) -> str:
+    return f"沒有權限改{what}。請在 NAS 上讓編號 {account()} 的帳號（Docker 設定檔裡的 user）可以修改影片資料夾和裡面的檔案"
+
+
+def no_right_to_keep() -> str:
+    return f"存不進去：編號 {account()} 的帳號（Docker 設定檔裡的 user）沒有權限寫入 data 資料夾"
+
+
 def data_folder() -> Path:
     """Everything this program writes. SHELF_DATA puts it somewhere else."""
     return Path(os.environ.get("SHELF_DATA") or ROOT / "data")

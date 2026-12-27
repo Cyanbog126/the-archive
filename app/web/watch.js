@@ -16,14 +16,14 @@ const WATCH_LIMIT_MS = 15000;
 async function askWatch(options) {  // -> [response, what is in it or null]
   const stop = new AbortController(), limit = setTimeout(() => stop.abort(), WATCH_LIMIT_MS);
   try {
-    const r = await fetch('/api/watch', { ...options, signal: stop.signal });
+    const r = await reach('/api/watch', { ...options, signal: stop.signal });
     return [r, await r.json().catch(() => null)];
   } finally { clearTimeout(limit); }
 }
 function loadWatch() {
   const pending = watchPending;
   const read = pending.then(async () => {
-    const [r, data] = await askWatch({ cache: 'no-store' });
+    const [r, data] = await askWatch({});
     if (!r.ok) return;
     if (!data || typeof data !== 'object' || Array.isArray(data)) return;
     if (watchLoading !== read || watchPending !== pending) return;  // a newer refresh or local write wins
@@ -47,7 +47,7 @@ function keepWatch(code, entry) {
 function saveWatch(code, action, fields) {
   // Keep pause, close and manual toggles in the same order the player sent them.
   watchPending = watchPending.then(async () => {
-    const [r, j] = await askWatch({ method: 'POST', keepalive: true, headers: HEADERS,
+    const [r, j] = await askWatch({ method: 'POST', keepalive: true,
       body: JSON.stringify({ code, action, ...fields }) });
     if (r.ok && j?.ok) { keepWatch(code, j.entry); return j; }
     return { ...(j && typeof j === 'object' ? j : {}), ok: false };

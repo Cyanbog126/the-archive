@@ -236,6 +236,18 @@ def test_nothing_is_fetched_for_an_unknown_processor(tmp_path, monkeypatch):
     assert Component(tmp_path).build is None
 
 
+def test_what_a_stopped_download_left_makes_room_first(tmp_path, monkeypatch):
+    here, left = Component(tmp_path), [tmp_path / "ffmpeg.zip.part", tmp_path / "ffmpeg.new"]
+    left[0].write_bytes(b"x"), left[1].mkdir()
+
+    def usage(folder):
+        assert not any(p.exists() for p in left)
+        raise ValueError("looked")
+    monkeypatch.setattr(component.shutil, "disk_usage", usage)
+    with pytest.raises(ValueError, match="looked"):
+        here._fetch()
+
+
 class Answers(io.BytesIO):
     def open(self, request, timeout):
         return self

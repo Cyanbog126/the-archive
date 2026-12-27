@@ -14,8 +14,8 @@ def move(old: str, new: str) -> None:
     if os.name == "nt":
         return os.rename(old, new)
     wrong = _ordered(os.fsencode(old), os.fsencode(new))
-    if wrong in UNKNOWN:
-        return _twice(old, new)
+    if wrong in UNKNOWN:  # a second name and then taking away the first one would nearly do, but nearly is how a film gets lost
+        raise OSError(errno.ENOTSUP, "這個硬碟的格式沒辦法保證不蓋掉別的檔案，所以沒有改")
     if wrong:
         raise OSError(wrong, os.strerror(wrong), old, None, new)
 
@@ -30,18 +30,3 @@ def _ordered(old: bytes, new: bytes) -> int:
     else:
         return errno.ENOSYS
     return ctypes.get_errno() if failed else 0
-
-
-def _twice(old: str, new: str) -> None:
-    """The file gets a second name, which is refused as well when somebody has it, and then loses the first one."""
-    try:
-        os.link(old, new)
-    except OSError as error:
-        if error.errno in (*UNKNOWN, errno.EPERM):  # no second names here either, as on exFAT
-            raise OSError(errno.ENOTSUP, "這個硬碟的格式沒辦法保證不蓋掉別的檔案，所以沒有改") from error
-        raise
-    try:
-        os.unlink(old)
-    except OSError:
-        os.unlink(new)
-        raise

@@ -41,10 +41,10 @@ const NAS_HELP = {
   kind: ['沒有「播放」，只寫「瀏覽器播不了」', () => `<p>瀏覽器只播 <b>MP4</b>（<code>.mp4</code>、<code>.m4v</code>）。MKV 要先在${goTo('settings', '設定')}→「手機」下載播放元件，而且瀏覽器要支援。AVI、WMV 這些播不了。</p>`],
   copies: ['同一部片有好幾個檔案', () => `<p>${copiesFilms().length ? goTo('copies', '多個版本') : '「片庫 → 多個版本」'}會把它們排在一起。按「改播這個」就換成播那一個。程式不會刪檔案，不要的請用 NAS 的檔案管理刪，刪完重新掃描。</p>`],
   'long-path': null, blue: null,
-  shut: ['網頁打不開', () => '<ul><li>到 NAS 的 Docker 頁面，看這個程式是不是在執行。停了的話，打開它的紀錄，最後一行會寫原因。</li><li>要用 NAS 的 IP 位址打開，像 <code>http://192.168.1.50:8770</code>，不能用名稱。</li></ul>'],
-  nopass: ['忘記管理密碼', () => '<p>看 Docker 設定檔（compose.yaml）裡的 <code>SHELF_PASSWORD</code>。想換就改掉它，再重新建立這個專案，只按重新啟動不會生效。</p>'],
-  safe2: ['改名時說不能寫入', () => '<p>影片資料夾預設是唯讀的。要用改名，把 Docker 設定檔裡影片那一行最後的 <code>:ro</code> 拿掉，再重新建立這個專案，只按重新啟動不會生效。<code>user</code> 填的帳號也要有寫入的權限。</p>'],
-  update: ['換新版', () => `<p>在 NAS 的 Docker 頁面，停止這個專案，重新下載映像檔，再重新建立。會用指令的話，在設定檔的資料夾執行 <code>docker compose pull</code> 和 <code>docker compose up -d</code>。</p><p>設定、評分、看到哪裡都在 <code>data</code> 資料夾，不會不見。${ABOUT.program ? `現在這個是 ${esc(ABOUT.program)}。` : ''}</p>`],
+  shut: ['網頁打不開', () => '<ul><li>到 NAS 的 Docker 頁面，看這個程式是不是在執行。停了的話，打開它的紀錄，最後一行會寫原因。TrueNAS 的紀錄在 Apps → 點這個程式 → Workloads 最後一個圖示。</li><li>要用 NAS 的 IP 位址打開，像 <code>http://192.168.1.50:8770</code>，不能用名稱。</li></ul>'],
+  nopass: ['忘記管理密碼', () => '<p>看 Docker 設定檔（compose.yaml）裡的 <code>SHELF_PASSWORD</code>。想換就改掉它，再重新建立這個專案，只按重新啟動不會生效。TrueNAS 是到 Apps 裡點這個程式，按 Edit，改完按 Save。</p>'],
+  safe2: ['改名時說不能寫入', () => '<p>影片資料夾預設是唯讀的。要用改名，把 Docker 設定檔裡影片那一行最後的 <code>:ro</code> 拿掉，再重新建立這個專案，只按重新啟動不會生效。TrueNAS 是到 Apps 裡點這個程式，按 Edit，改完按 Save。</p><p><code>user</code> 填的帳號也要能修改那些檔案。</p>'],
+  update: ['換新版', () => `<p>在 NAS 的 Docker 頁面，停止這個專案，重新下載映像檔，再重新建立。會用指令的話，在設定檔的資料夾執行 <code>docker compose pull</code> 和 <code>docker compose up -d</code>。TrueNAS 是到 Apps 裡點這個程式，按 ⋮ → Update。</p><p>設定、評分、看到哪裡都在 <code>data</code> 資料夾，不會不見。${ABOUT.program ? `現在這個是 ${esc(ABOUT.program)}。` : ''}</p>`],
   move: ['備份、換機器、解除安裝', () => '<p>設定、評分、看到哪裡，全部在 Docker 設定檔指定的 <code>data</code> 資料夾裡，備份它就好。不想用了，刪掉這個程式和那個資料夾，影片不會受影響。</p><p><code>data</code> 裡有 OpenList 的令牌，沒有加密，不要傳給別人。</p>'],
 };
 const HELP = [

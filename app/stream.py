@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 from .component import QUIET, Component
-from .config import says
+from .config import says, server
 from .diskpaths import disk_path
 from .measure import Index, index
 
@@ -359,10 +359,11 @@ class Streams:
         if not program:
             raise ValueError(says("要在手機上播 MKV，先到電腦的「設定 → 手機」下載播放元件"))
         film = index(path)
+        instead = "" if server() else "。可以到電腦上用播放器打開"  # what plays at a NAS nobody knows
         if not film:
-            raise ValueError("這個 MKV 沒有索引，或是不完整，手機播不了。可以到電腦上用播放器打開")
+            raise ValueError(f"這個 MKV 沒有索引，或是不完整，手機播不了{instead}")
         if film.codec not in PLAYS or film.deep:
-            raise ValueError(f"這個 MKV 的畫面格式（{'H.264 10 bit' if film.deep else film.codec or '不認得的格式'}）手機播不了。可以到電腦上用播放器打開")
+            raise ValueError(f"這個 MKV 的畫面格式（{'H.264 10 bit' if film.deep else film.codec or '不認得的格式'}）手機播不了{instead}")
         return film, program
 
     def reel(self, viewer: str, path: Path) -> Reel:

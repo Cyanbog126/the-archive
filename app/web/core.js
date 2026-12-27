@@ -55,6 +55,11 @@ const isOuting = () => !!document.documentElement.classList?.contains('outing');
 // For a picture that has to be there at once and so is not a lazy one: while it is hidden it has to be one, or it would be fetched all the same.
 const lazyOut = () => isOuting() ? ' loading="lazy"' : '';
 const face = (n, photo) => `<div class="face" style="${tone(n)}">${esc((n || '?')[0])}${photo ? `<img loading="lazy" src="${esc(photo)}" alt="" onerror="this.remove()">` : ''}</div>`;
+const askRight = () => `請在 NAS 上讓編號 ${num(D.about?.account)} 的帳號可以讀取影片資料夾和裡面的檔案，再重新掃描。`;
+// Why nothing was found in a folder: no right to read it is one reason, a wrong path or a disk that is away another
+const unreadSays = () => num(D.about?.denied) ? `資料夾沒有權限讀。${askRight()}` : '資料夾讀不到。請看 NAS 的硬碟有沒有接上、Docker 設定檔裡的路徑對不對，再重新掃描。';
+const emptySays = 'Docker 設定檔裡冒號前面的路徑打錯的話，看起來也會是空的。';
+const lockedHtml = () => SERVER && num(D.about.locked) ? `<p class="note">有 ${num(D.about.locked)} 個影片檔沒有權限讀，現在播不了。${askRight()}</p>` : '';
 const SERVER = !!D.about?.server, PC = SERVER ? ' NAS ' : '電腦';  // the program runs on a NAS (remote.py): there is no screen on which it could open anything
 const PHONE = !!D.about?.phone;  // this page is on a phone: it looks, plays and marks, everything else is done at the computer
 const DESK = SERVER ? '管理頁' : '電腦';  // where the settings are, as a phone is told
@@ -65,11 +70,16 @@ if (SERVER && !PHONE) {  // the cookie alone does nothing there, see remote.py
   Object.defineProperty(HEADERS, 'X-Shelf-Key', { enumerable: true, get: key });  // read anew each time: he may have logged in again in another tab
   if (!key()) location.replace('/login');
 }
+// Everything the page asks goes through here: a NAS that does not know this browser any more sends it to the first page.
+async function reach(path, options = {}) {
+  const r = await fetch(path, { cache: 'no-store', headers: HEADERS, ...options });
+  if (r.status === 401) location.href = '/login';
+  return r;
+}
 const HTTP_SAYS = { 400: '內容不對', 403: '沒有權限', 404: '找不到', 409: '另一件事還沒做完' };
 async function ask(path, body, options = {}) {  // -> { said } or { error }; neither when it was called off
   try {
-    const r = await fetch(path, { method: 'POST', headers: HEADERS, body: JSON.stringify(body), ...options });
-    if (r.status === 401) location.href = '/login';
+    const r = await reach(path, { method: 'POST', body: JSON.stringify(body), ...options });
     const said = await r.json().catch(() => null);
     return r.ok && said ? { said } : { error: said?.error || HTTP_SAYS[r.status] || `沒有成功（${r.status}）` };
   } catch (e) {

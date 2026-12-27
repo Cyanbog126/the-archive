@@ -117,13 +117,20 @@ class Component:
             print(f"[component] {error!r}", file=sys.stderr, flush=True)
             said = "沒有裝好，請檢查網路和硬碟空間，再按一次"
         finally:
-            self._zip.unlink(missing_ok=True)
-            _clear(self._new)
+            self._sweep()
             with self._lock:
                 self._busy, self._said = "", said
 
+    def _sweep(self) -> None:
+        try:
+            self._zip.unlink(missing_ok=True)
+        except OSError as error:
+            print(f"[component] {error!r}", file=sys.stderr, flush=True)
+        _clear(self._new)
+
     def _fetch(self) -> None:
         self._zip.parent.mkdir(parents=True, exist_ok=True)
+        self._sweep()  # the program may have been stopped in the middle of the last time
         if shutil.disk_usage(self._zip.parent).free < ROOM:
             raise ValueError("程式所在的硬碟空間不夠，需要約 400 MB")
         client, digest, done = urllib.request.build_opener(_Redirect()), hashlib.sha256(), 0

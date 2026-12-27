@@ -44,6 +44,8 @@ class Result:
     skipped: tuple[str, ...] = ()
     unreadable: tuple[str, ...] = ()
     when: str = ""
+    locked: int = 0
+    denied: tuple[str, ...] = ()
 
 
 def _result(kept: dict) -> Result:
@@ -51,7 +53,7 @@ def _result(kept: dict) -> Result:
     try:
         copies = lambda rows: tuple(Copy(**{**c, "files": files(c["files"]), "parts": tuple(c.get("parts", ())), "subs": tuple(c["subs"]), "ja_subs": tuple(c["ja_subs"])}) for c in rows)  # noqa: E731
         return Result(tuple(Film(**{**f, "copies": copies(f["copies"]), "pictures": tuple(f["pictures"])}) for f in kept.get("films", ())),
-                      tuple(Stray(File(**s["file"]), s["guess"], s.get("conflict", "")) for s in kept.get("strays", ())), tuple(kept.get("skipped", ())), tuple(kept.get("unreadable", ())), kept.get("when", ""))
+                      tuple(Stray(File(**s["file"]), s["guess"], s.get("conflict", "")) for s in kept.get("strays", ())), tuple(kept.get("skipped", ())), tuple(kept.get("unreadable", ())), kept.get("when", ""), kept.get("locked", 0), tuple(kept.get("denied", ())))
     except (KeyError, TypeError) as error:  # written by another version: the next scan brings it all again
         print(f"[library] the last list cannot be read: {error!r}", file=sys.stderr, flush=True)
         return Result()
@@ -90,9 +92,7 @@ class Library:
     @staticmethod
     def _scoped(result: Result, roots: tuple[str, ...]) -> Result:
         """Even an offline or cached copy must still belong to a selected root."""
-        def allowed(path: str) -> bool:
-            return _inside(path, roots)
-
+        allowed = _below(roots)
         films = []
         for film in result.films:
             copies = tuple(c for c in film.copies if all(allowed(f.path) for f in c.files)
@@ -101,7 +101,7 @@ class Library:
                 films.append(replace(film, copies=copies, nfo=film.nfo if film.nfo and allowed(film.nfo) else "",
                                      pictures=tuple(p for p in film.pictures if allowed(p))))
         return Result(tuple(films), tuple(s for s in result.strays if allowed(s.file.path)),
-                      tuple(p for p in result.skipped if allowed(p)), tuple(p for p in result.unreadable if allowed(p)), result.when)
+                      tuple(p for p in result.skipped if allowed(p)), tuple(p for p in result.unreadable if allowed(p)), result.when, result.locked, tuple(p for p in result.denied if allowed(p)))
 
     # --- what the page asks for ---
     def status(self) -> dict:
@@ -112,7 +112,7 @@ class Library:
         rows = [BY_ID[i] for i in self.settings.sources]
         return {"folders": list(self.settings.folders),
                 "sources": [{"id": s.id, "name": s.name, "about": s.about.replace("電腦", " NAS ") if config.server() else s.about, "online": s.online, "on": s.id in self.settings.on} for s in rows], "weekly": r18.day(),
-                "data": str(self.data.resolve()), "program": config.VERSION, **({"server": True} if config.server() else {})}
+                "data": str(self.data.resolve()), "program": config.VERSION, **({"server": True, "account": config.account()} if config.server() else {})}
 
     def change(self, wish: dict) -> dict:
         with self.lock:
@@ -126,7 +126,7 @@ class Library:
             self.settings = before if settings == before else settings
             left = self._scoped(self.result, settings.folders)
             if left != self.result:  # what lay in a folder he took away goes at once; the rest keeps its titles and covers while the scan runs
-                self.result = left
+                self.result = replace(left, locked=0)  # nobody knows how many of them lay there; the scan that begins now counts again
                 self.pictures.clear()
                 details, codes = load_json(self.data / "cache" / "details.json", {}, dict), {f.code for f in left.films}
                 save_json(self.data / "cache" / "details.json", {c: d for c, d in details.items() if c in codes}, small=True)
@@ -392,6 +392,9 @@ class Library:
                 first()
                 doing = "掃描"
             while True:
+                if self.closing:  # what comes now would only be broken off
+                    self.job = {**self.job, "state": "idle"}
+                    return
                 with self.lock:
                     folders, self.scan_wanted, self.again = self.scan_wanted, False, False
                 if folders:
@@ -429,7 +432,8 @@ class Library:
                       language=lambda path: self.facts.get("language", path, lambda p: subtitles.language(Path(p))) or "",
                       read_nfo=self._read_nfo if "nfo" in settings.on else lambda _: None,
                       runtime=lambda code: (r18.look_up(code) or {}).get("runtime", 0) if "r18" in settings.on else 0,
-                      measure=lambda path: self.facts.get("video", path, lambda p: measure(Path(p))), seen=lambda n: self.job.update(files=n), arriving=self.arriving())
+                      measure=lambda path: self.facts.get("video", path, lambda p: measure(Path(p))), seen=lambda n: self.job.update(files=n), arriving=self.arriving(),
+                      may_open=(lambda path: os.access(path, os.R_OK)) if config.server() else lambda path: True)
         with self.lock:
             if settings is not self.settings:
                 self.scan_wanted = self.again = True
@@ -439,16 +443,16 @@ class Library:
             if report.unreadable:
                 self.last_problem = "有檔案或資料夾讀不到"
                 self._restore_offline(report, {path for path, _ in files})
-            self.result = Result(tuple(report.films), tuple(report.strays), tuple(report.skipped), tuple(report.unreadable[:MOST_UNREADABLE]), f"{datetime.now():%Y-%m-%d %H:%M}")
+            self.result = Result(tuple(report.films), tuple(report.strays), tuple(report.skipped), tuple(report.unreadable[:MOST_UNREADABLE]), f"{datetime.now():%Y-%m-%d %H:%M}", report.locked, tuple(report.denied[:MOST_UNREADABLE]))
             save_json(self.data / "library.json", asdict(self.result), small=True)
 
     def _restore_offline(self, report: Report, live: set[str]) -> None:
         # Keep only selected paths that could not be scanned, never deletions.
         selected = self._scoped(self.result, self.settings.folders)
-        unreadable = tuple(report.unreadable)
+        lost = _below(tuple(report.unreadable))
 
         def away(path: str) -> bool:
-            return path not in live and _inside(path, unreadable)
+            return path not in live and lost(path)
 
         present = {f.code: f for f in report.films}
         for old in selected.films:
@@ -477,10 +481,10 @@ class Library:
     def _moved(self, files: list[tuple[str, int]], unreadable: tuple[str, ...] = ()) -> bool:
         """Files the user had said something about lie elsewhere now: their folder moved, or the disk has another letter. What he said goes along when it can
         only be this one: the same name, the same size to the byte, the old place empty, and no second file like it. -> whether anything did."""
-        lost: dict[str, set[str]] = defaultdict(set)
+        away, lost = _below(unreadable), defaultdict(set)
         for key, code in self.codes.items():
             path = key.rpartition("|")[0]
-            lost[_like(key)].add(code if not _inside(path, unreadable) and not _there(path) else "")  # "": it still lies where it was
+            lost[_like(key)].add(code if not away(path) and not _there(path) else "")  # "": it still lies where it was
         new: dict[str, list[str]] = defaultdict(list)
         for path, size in files:
             if (like := _file_key(Path(path).name, size)) in lost:
@@ -507,7 +511,7 @@ class Library:
         settings, films, found = self.settings, self.result.films, {}
         self.job = {**self.job, "state": "look", "total": len(films), "done": 0}
         away = self.result.unreadable + tuple(root for root in settings.folders if not os.path.isdir(disk_path(root)))
-        self.facts.away = lambda path: _inside(path, away)
+        self.facts.away = _below(away)
         for film in films:
             found[film.code] = self._offline(film)
             self.job["done"] += 1
@@ -626,9 +630,10 @@ class Library:
             save_json(self.data / "cache" / "details.json", details, small=True)
         films = [self._as_chosen(f) for f in self.result.films]
         self.films = {f.code: f for f in films}
-        about = {**self.choices(), "scanned": self.result.when, "skipped": list(self.result.skipped), "unreadable": list(self.result.unreadable)}
+        about = {**self.choices(), "scanned": self.result.when, "skipped": list(self.result.skipped), "unreadable": list(self.result.unreadable), **({"locked": self.result.locked} if self.result.locked else {}), **({"denied": len(self.result.denied)} if self.result.denied else {})}
         if self.result.unreadable:
-            about["offline"] = sum(any(_inside(f.path, self.result.unreadable) for f in film.files) for film in films)
+            away = _below(self.result.unreadable)
+            about["offline"] = sum(any(away(f.path) for f in film.files) for film in films)
         self._sources = details
         visible, bound = edits.overlay({code: details.get(code, {}) for code in self.films}, self.edits, self._weekly)
         if bound != self.edits:
@@ -688,8 +693,21 @@ def _made(shown: dict) -> Page:
     return Page(version, body, gzip.compress(body, compresslevel=6, mtime=0))
 
 
+def _below(roots: tuple[str, ...]) -> Callable[[str], bool]:
+    """Tells of a path whether it is one of these or lies in one. For many questions about many roots: it only climbs from the path upwards."""
+    known = {os.path.normcase(os.path.abspath(root)) for root in roots}
+
+    def inside(path: str) -> bool:
+        at = os.path.normcase(os.path.abspath(path)) if os.path.isabs(path) else ""
+        while at and at not in known:
+            up = os.path.dirname(at)
+            at = up if up != at else ""
+        return bool(at)
+    return inside
+
+
 def _inside(path: str, roots: tuple[str, ...]) -> bool:
-    return os.path.isabs(path) and any(Path(os.path.abspath(path)).is_relative_to(os.path.abspath(root)) for root in roots)
+    return _below(roots)(path)
 
 
 def _file_key(name: str, size: int | str) -> str:
