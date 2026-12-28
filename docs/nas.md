@@ -14,7 +14,7 @@
 2. 把 [`compose.yaml`](../compose.yaml) 放進 `docker/the-archive`，改三個地方：
    - `user`：你在 NAS 上的帳號編號。用 SSH 登入後打 `id` 就看得到，寫成 `uid:gid`。這個帳號要能讀影片資料夾，也要能寫入 `data`。
    - `SHELF_PASSWORD`：管理密碼，至少 8 個字。寫在引號裡面，引號要留著。不要用 `$`、引號和反斜線，Docker 會把它們當成別的意思，密碼就對不上。
-   - 影片資料夾：冒號前面換成你的，例如 `/volume1/影片`（群暉）、`/share/影片`（威聯通）。有好幾個就多寫幾行，`/media/` 後面的名字不能一樣：
+   - 影片資料夾：冒號前面換成你的，例如 `/volume1/影片`。有好幾個就多寫幾行，`/media/` 後面的名字不能一樣：
 
      ```yaml
      - /volume1/影片:/media/影片:ro
@@ -22,13 +22,78 @@
      ```
 
      路徑要跟 NAS 上的一模一樣。打錯的話，Docker 可能會自己建一個空的資料夾，程式打得開，但找不到影片。路徑裡有 `$` 的話要寫成 `$$`；有冒號、或空格後面接著 `#` 的，請先改資料夾的名字。
-3. 在 Container Manager（或 Container Station）新增專案，選這個資料夾，啟動。會用指令的話，在資料夾裡執行 `docker compose up -d`。
+3. 在 Container Manager 新增專案，選這個資料夾，啟動。會用指令的話，在資料夾裡執行 `docker compose up -d`。
 4. 用瀏覽器打開 `http://NAS 的 IP 位址:8770`，輸入密碼，照畫面選資料夾、下載資料。
 5. 要用手機看，在「設定 → 手機」掃 QR code。
 
-TrueNAS 的做法不一樣，看[下一段](#truenas)。
+威聯通和 TrueNAS 的做法不一樣，看[威聯通](#威聯通)、[TrueNAS](#truenas)。
 
 打不開的話，先看這個程式的紀錄，最後一行會寫原因。NAS 有開防火牆的話，要放行 8770 和 8771。
+
+## 威聯通
+
+威聯通是把設定貼進 Container Station，不用放檔案。按鈕的名稱照 QNAP 的說明書寫，以 Container Station 3 和 QTS 5 為準。**還沒在真的威聯通上試過**，畫面不一樣的話請告訴我。
+
+### 安裝
+
+1. 在 App Center 安裝 **Container Station**，打開一次。
+2. 在 File Station 的 `Container` 裡建一個資料夾 `the-archive`，裡面再建一個 `data`。設定和觀看紀錄會存在這裡。沒有 `Container` 的話，放在別的共用資料夾也可以，下面的路徑要跟著改。
+3. 查帳號的編號，只要做一次：
+   - 控制台 → 網路＆檔案服務 → Telnet/SSH，勾 **允許 SSH 連線**，按套用。
+   - 在 Windows 打開「終端機」（Mac 也叫終端機），輸入 `ssh 管理員帳號@NAS的IP位址`，再輸入那個帳號的密碼。打密碼時畫面不會動，是正常的。
+   - 出現 Console Management 的話，輸入 `Q`，再輸入 `Y`。
+   - 輸入 `id 帳號`，帳號換成你平常看片用的那個。會看到像 `uid=1000(amy) gid=100(everyone)` 的一行，把 1000 和 100 抄下來。不要用 `admin`，它的權限太大。
+   - 先不要關掉這個視窗，第 6 步可能會用到。
+4. Container Station → 應用程式 → **建立**。名稱填 `the-archive`，貼上這段，改四個地方：
+
+   ```yaml
+   services:
+     the-archive:
+       image: ghcr.io/cyanbog126/the-archive:latest
+       container_name: the-archive
+       user: "1000:100"                               # ① 換成剛才抄的兩個數字
+       environment:
+         SHELF_PASSWORD: ""                           # ② 管理密碼，寫在引號裡面
+         TZ: Asia/Taipei
+       volumes:
+         - /share/Container/the-archive/data:/data    # ③ 資料夾放在別的地方才要改
+         - /share/影片:/media/影片:ro                  # ④ 第一個冒號前面換成影片的路徑
+       network_mode: host
+       init: true
+       restart: unless-stopped
+       read_only: true
+       tmpfs: ["/tmp:size=64m"]
+       cap_drop: [ALL]
+       security_opt: [no-new-privileges]
+   ```
+
+   - 現在只有測試版，`image` 那一行最後的 `latest` 要改成 `test`。
+   - 影片的路徑是 `/share/` 加上共用資料夾的名稱。放在 `Multimedia` 裡的 `影片`，就是 `/share/Multimedia/影片`，大小寫要一樣。`Z:\` 或 `\\NAS\` 開頭的不能填在這裡。
+   - 密碼至少 8 個字，不要用 `$`、引號和反斜線。
+   - 冒號後面的 `/data` 和 `/media/影片` 不要動。最後的 `:ro` 是唯讀，程式不會改到你的影片。
+5. 按 **驗證**，沒有紅字就按 **建立**。第一次要下載，等一下。
+6. 用瀏覽器打開 `http://NAS 的 IP 位址:8770`，輸入剛才的密碼，選 `/media/影片`，等它掃描完，就可以接著下載資料。
+7. 都好了以後，回到 Telnet/SSH 把 **允許 SSH 連線** 取消。
+
+打不開的話：Container Station → 應用程式，點 `the-archive`，看 **記錄** 分頁，最後一行會寫原因。
+
+- 寫「`data` 不能寫入」：在第 3 步的視窗輸入下面這行，數字換成你的，再把應用程式重新啟動。它只會改這個 `data` 資料夾的擁有者。
+
+  ```
+  sudo chown -R 1000:100 /share/Container/the-archive/data
+  ```
+
+- 記錄裡沒有錯，但是打不開：NAS 的防火牆要放行 8770 和 8771。
+
+### 頁面寫「沒有權限讀」
+
+第 3 步那個帳號，要能讀放影片的共用資料夾：控制台 → 權限 → 共用資料夾，找到那個資料夾，按 **編輯共用資料夾權限**，看那個帳號是不是「唯讀」或「讀取/寫入」。改好後回到程式重新掃描。
+
+這樣還是讀不到，可能是裡面的資料夾另外設過權限（進階資料夾權限）。先不要勾「套用並取代所有現有權限」，它會蓋掉你給別人的設定。請開 Issue 或找我問。
+
+### 以後要改設定
+
+應用程式點 `the-archive`，按「編輯」旁邊的箭頭 → **重新建立**，改完按 **更新**。只按「編輯」改不到這些。
 
 ## TrueNAS
 
@@ -101,7 +166,7 @@ TrueNAS 是把設定貼進網頁，不用放檔案。按鈕的名稱以 TrueNAS 
 - **不要用分享器的「連接埠轉送」或反向代理把它放到網際網路上。** 連線沒有加密。在外面要看，用 Tailscale。
 - 要用 IP 位址打開，不能用名稱。
 - 影片資料夾預設唯讀。要用「改名」，把那一行最後的 `:ro` 拿掉，再重新建立，`user` 的帳號也要能修改那些檔案。少數硬碟（例如掛載進來的網路資料夾）沒辦法保證不蓋掉同名的檔案，程式就不會改，會寫出來。
-- 設定檔改了以後（密碼也是），要在 Docker 裡**重新建立**專案才會生效，只按重新啟動沒有用。用指令的話是 `docker compose up -d`。TrueNAS 是按 Edit，再按 Save。
+- 設定檔改了以後（密碼也是），要在 Docker 裡**重新建立**專案才會生效，只按重新啟動沒有用。用指令的話是 `docker compose up -d`。威聯通是「重新建立」，TrueNAS 是按 Edit，再按 Save。
 - 30 天沒打開的瀏覽器要重新輸入密碼。改掉密碼，所有瀏覽器都要重新登入。
 - 瀏覽器會把登入用的 Cookie 也送給同一個 IP 位址上的其他網頁服務。拿到它的人改不了設定，也動不了檔案，但看得到片庫和資料夾的位置。NAS 上不要裝來路不明的服務。
 - 瀏覽器只能播 MP4。MKV 要在「設定 → 手機」下載播放元件。裝好後手機和 Safari 可以播，電腦的其他瀏覽器要看它支不支援；不支援的會寫「瀏覽器播不了」。AVI、WMV 播不了。
@@ -115,6 +180,8 @@ TrueNAS 是把設定貼進網頁，不用放檔案。按鈕的名稱以 TrueNAS 
 docker compose pull
 docker compose up -d
 ```
+
+威聯通：Container Station → 映像檔，在 `the-archive` 那一列的「動作」選 **取出**，下載完再到應用程式按「編輯」旁邊的箭頭 → **重新建立** → **更新**。（還沒試過。）
 
 TrueNAS：Apps 的清單有 Updates 一欄，寫有新版時，點 the-archive，按 ⋮ → **Update**。（映像檔還沒公開，這一步還沒試過。）
 
