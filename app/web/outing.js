@@ -50,9 +50,9 @@
   };
   const apply = (on, byItself = false) => {
     if (on) window.pauseEditor?.();
+    root.classList.toggle('outing', on);  // first: the page that is drawn now knows of it
     if (on) window.leaveHiddenPage?.(byItself);  // nav.js
-    root.classList.toggle('outing', on);
-    if (on) disguise.on(); else { disguise.off(); uncover(false); window.resumeEditor?.(); window.returnToPage?.(); }
+    if (on) disguise.on(); else { disguise.off(); uncover(false); window.resumeEditor?.(); window.returnToPage?.(); window.spineNext?.(); }
     if (gone) cover();
     showButton();
   };
@@ -98,7 +98,9 @@
   window.addEventListener('pageshow', e => {  // back from the back-forward cache, which gets no storage events
     closing = false;
     back();
-    if (e.persisted) apply(kept(KEY));
+    if (!e.persisted) return;
+    try { showAuto(localStorage.getItem(AUTO) === '1'); } catch (err) {}  // chosen in another tab meanwhile
+    apply(kept(KEY));
   });
   // A video that opens or starts after he left (a slow disk; media keys) is covered at once. Safari may refuse to play it,
   // but would still show its first picture.

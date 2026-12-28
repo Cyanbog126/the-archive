@@ -6,6 +6,7 @@ stored.set(LINKS_DRAFT, '');  // remove drafts saved by earlier versions
 let linksDraft = '';
 const linkRuns = r => ['wait', 'run', 'again'].includes(r.state);
 let linksOn = !!stored.get(LINKS_ON), linkRows = [], linkState = null, linksTimer = null, linksTyping = null, linksBusy = false, linksReads = 0, linksUnderWay = new Set(), linksMore = 0, linksQuiet = 0;
+const linksLeft = new Set();  // he took the tick away, or it failed: not ticked again when the next ones of a long list come
 function setLinksOn(on) {  // the tab is there only for those who have set it up
   if (on === linksOn) return;
   linksOn = on;
@@ -20,7 +21,7 @@ function linkRowHtml(r) {
 function linksFoundHtml() {
   if (!linkRows.length) return linksDraft.trim() ? '<p class="note">裡面沒有找到連結</p>' : '';
   const n = linkPicked().length, left = linkRows.some(r => !r.ok), cut = linksDraft.length > LINKS_MOST;
-  return `${linksMore || cut ? `<p class="note">${linksMore ? `一次最多 ${linkRows.length} 條。這些送出後，會接著列出剩下的 ${num(linksMore)} 條。` : ''}${cut ? '貼上的文字太長，後面的沒有讀到，請分幾次貼。' : ''}</p>` : ''}<ul class="link-rows">${linkRows.map(linkRowHtml).join('')}</ul>${left ? `<button class="primary" type="button" data-links-send="1"${n && !linksBusy ? '' : ' disabled'}>${linksBusy ? '送出中…' : n ? `送出 ${n} 條` : '送出'}</button>` : ''}`;
+  return `${linksMore || cut ? `<p class="note">${linksMore ? `一次最多 ${linkRows.length} 條。這些送出後，會接著列出剩下的 ${num(linksMore)} 條。` : ''}${cut ? '貼上的文字太長，後面的沒有讀到，請分幾次貼。' : ''}</p>` : ''}<ul class="link-rows">${linkRows.map(linkRowHtml).join('')}</ul>${left ? `<button class="primary" type="button" data-links-send="1"${n && !linksBusy ? '' : ' disabled'}>${linksBusy ? '送出中…' : n ? `送出 ${n} 條` : '送出'}</button>` : ''}${linksMore && !linksBusy && linkRows.some(r => r.ok) ? '<button class="ctl" type="button" data-links-next="1">列出下一批</button>' : ''}`;
 }
 function linksStateHtml() {
   const { rows = [], error = '', tool = '', folder = '' } = linkState || {};
@@ -49,7 +50,7 @@ async function readLinks(text) {
   const run = ++linksReads;
   const said = text.trim() ? await send('/api/links/read', { text: text.slice(0, LINKS_MOST) }) : { links: [] };
   if (!said || run !== linksReads || linksBusy || text !== linksDraft) return;  // he typed on meanwhile
-  linkRows = said.links.map(r => ({ ...r, pick: !r.have && !r.sent && !r.doubt }));
+  linkRows = said.links.map(r => ({ ...r, pick: !r.have && !r.sent && !r.doubt && !linksLeft.has(r.key) }));
   linksMore = said.more || 0;
   showLinks();
 }
@@ -58,6 +59,7 @@ function linksInput(e) {
   linksDraft = e.target.value;
   ++linksReads;
   linkRows = [];
+  linksLeft.clear();
   showLinks();
   clearTimeout(linksTyping);
   linksTyping = setTimeout(readLinks, LINKS_READ_MS, e.target.value);
@@ -85,13 +87,14 @@ async function sendLinks() {  // one after the other, so that each has an answer
     if (run === linksReads) say(key, said ? { said: said.warning || '送出了', ok: true } : { said: error + '，重送前請先確認進度。', ok: false, pick: false });
   }
   linksBusy = false;
+  for (const r of linkRows) if (!r.ok && !r.pick) linksLeft.add(r.key);
   const current = document.querySelector('[data-links-text]');
   if (current) current.disabled = false;
   if (run !== linksReads) {
     clearTimeout(linksTyping);
     readLinks(linksDraft);
-  } else if (linkRows.every(r => r.ok) && linksMore) {
-    readLinks(linksDraft);  // the next ones of a long list
+  } else if (linksMore && !linkRows.some(r => r.ok === false)) {
+    readLinks(linksDraft);  // the next ones of a long list; when one has failed he reads that first and presses a button
   } else if (linkRows.every(r => r.ok) && linksDraft.length <= LINKS_MOST) {
     linksDraft = '';
     const box = document.querySelector('[data-links-text]');

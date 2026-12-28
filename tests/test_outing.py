@@ -377,7 +377,7 @@ def test_the_switch_keeps_its_word_and_follows_no_link():
 document.fire('DOMContentLoaded'); snap(); click('#outing-btn'); snap(); const on = click('a[target="_blank"]').prevented; click('#outing-btn'); snap(); const off = click('a[target="_blank"]').prevented;
 console.log(JSON.stringify({ log, calls, on, off }));""")
     assert out["log"] == [["", None, "外出", "false"], ["outing", "1", "外出", "true"], ["", None, "外出", "false"]]
-    assert out["calls"] == [["left", False], ["on"], ["off"]] and (out["on"], out["off"]) == (1, 0)
+    assert out["calls"] == [["left", True], ["on"], ["off"]] and (out["on"], out["off"]) == (1, 0)
 
 
 @needs_node
@@ -410,6 +410,19 @@ hide(); got.push(on()); show(); got.push(on()); click('#outing-btn'); got.push(o
 def test_loading_the_page_again_is_not_leaving_it():
     assert node(AWAY + """
 choose(true); window.fire('pagehide'); hide(); const got = [on(), store.has('shelf-outing')]; show(); window.fire('pageshow', { persisted: true }); got.push(on()); hide(); got.push(on()); console.log(JSON.stringify(got));""") == [False, False, False, True]
+
+
+@needs_node
+def test_a_page_out_of_the_memory_of_the_browser_hears_what_was_chosen_meanwhile():
+    """It got no storage events there."""
+    assert node(AWAY + """
+const got = []; store.set('shelf-outing-auto', '1'); window.fire('pageshow', { persisted: true }); blur(); got.push(on()); focus(); click('#outing-btn');
+store.delete('shelf-outing-auto'); window.fire('pageshow', { persisted: true }); blur(); got.push(on()); console.log(JSON.stringify(got));""") == [True, False]
+
+
+@needs_node
+def test_the_spines_go_on_coming_when_the_comics_go():
+    assert node(AWAY + "let asked = 0; window.spineNext = () => asked++; click('#outing-btn'); const during = asked; click('#outing-btn'); console.log(JSON.stringify([during, asked]));") == [0, 1]
 
 
 @needs_node
@@ -505,3 +518,9 @@ clearAnaFilters(); libClearFilters();
 console.log(JSON.stringify({ search, exact, chip, cleared: count(), button: html.includes('data-detail-facet="series"') && html.includes('Blue &amp; &quot;Gold&quot;') }));
 """, data)
     assert result == {"search": [3, 3], "exact": [2, 2], "chip": True, "cleared": [len(data["library"])] * 2, "button": True}
+
+
+def test_the_note_about_films_that_are_away_is_hidden():
+    """It names files and disks, and stands there already when the comics come on."""
+    html = '<section class="lib-main"><p class="note">有 3 部影片暫時讀不到</p><p>其他</p></section>'
+    assert readable(html, unseen()) == ["其他"]
