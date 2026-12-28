@@ -41,6 +41,7 @@ function hideLightboxUI() {
 function hideDetailUI(fold = true) {
   if (lbState.open) hideLightboxUI();
   if (!detailState.open) return;
+  cancelPlayPoll();  // whoever closes the title does not wait for its film any more
   const trig = detailState.trigger, putBack = fold ? foldJacket(detailState.code) : dropJacket;
   if (detailState.code) delete detailWatchMsg[detailState.code];
   detailState.open = false; detailState.code = null; detailState.stack = []; detailState.trigger = null; detailState.draw = false; detailState.places = []; detailState.row = null;
@@ -278,6 +279,7 @@ function handleOverlayPopstate(e) {
     if (lbState.open) hideLightboxUI();
     overlayDepth = st.depth || (st.stack ? st.stack.length : 1);
     if (!detailState.open || detailState.code !== st.code) {
+      cancelPlayPoll();
       const stack = st.stack || [st.code], place = detailState.places[stack.length] || st.place, back = detailState.open && stack.length < detailState.stack.length;
       openDetail(st.code, { ...sheetAgain(st), place, back });
     }

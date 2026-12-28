@@ -10,7 +10,8 @@ from urllib.parse import parse_qsl, quote, unquote
 from . import names
 
 MOST_TEXT = 200_000  # letters
-MOST_LINKS = 100
+MOST_LINKS = 100    # that are shown at once
+MOST_READ = 5000
 MOST_TRACKERS = 10
 MOST_NAME = 300
 NEAR_LINES = 6  # so far below its heading a link still belongs to it
@@ -33,7 +34,7 @@ class Link:
     code: str  # "" when nobody says which film it is
 
 
-def found(text: str, known: Known = None) -> list[Link]:
+def found(text: str, known: Known = None, most: int = MOST_LINKS) -> list[Link]:
     """Every link once, in the order of the text. known: whether a source has a film under this code."""
     out: dict[str, Link] = {}
     heading, below = ("", ""), 0  # the last line that named a film and had no link itself, the code, and how far that is above
@@ -49,7 +50,7 @@ def found(text: str, known: Known = None) -> list[Link]:
             code = _code(link.name, known)
             out.setdefault(link.key, replace(link, name=link.name or said[0], code=code or said[1]))
         below += 1
-    return list(out.values())[:MOST_LINKS]
+    return list(out.values())[:most]
 
 
 def _in_line(line: str) -> Iterator[tuple[int, Link]]:

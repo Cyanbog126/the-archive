@@ -34,15 +34,19 @@ function showPhones(said) {  // what the server says now
   clearTimeout(phonesTimer);
   if (at && (phones.waiting || state.tab === 'help' && helpShown() === 'away' && !phones.away)) phonesTimer = setTimeout(askPhones, PHONES_ASK_MS);  // until a phone has used the code or Tailscale is there, or he looks at another page
 }
+let phonesTurn = 0;  // an answer from before the last press, or before a later question, is old
 async function askPhones() {
+  const n = ++phonesTurn;
   try {
-    const r = await fetch('/api/phones', { cache: 'no-store' });
-    if (r.ok) showPhones(await r.json());
+    const r = await fetch('/api/phones', { cache: 'no-store' }), said = r.ok && await r.json();
+    if (said && n === phonesTurn) showPhones(said);
   } catch (e) {}  // the program was closed; the next press says so
 }
 async function phoneAct(act, id = '') {
+  phonesTurn++;
   const said = await send('/api/phones', { act, id });
-  if (said) showPhones(said);
+  phonesTurn++;
+  if (said) showPhones(said); else askPhones();
   return said;
 }
 // What phones need for MKV: FFmpeg, fetched when he presses (component.py)

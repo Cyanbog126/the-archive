@@ -6,7 +6,7 @@ from pathlib import Path
 from .diskpaths import disk_path
 from .files import load_own, save_json
 
-VERSION = "2026.12.27-12"  # the day it was made, as the settings page shows it
+VERSION = "2026.12.28-3"  # the day it was made, as the settings page shows it
 NAME = "The ArchiVe"  # shown at the top of the page
 PORT = 8770
 ROOT = Path(__file__).resolve().parent.parent
@@ -39,8 +39,34 @@ def _names(value: object) -> tuple[str, ...] | None:
     return tuple(dict.fromkeys(value)) if isinstance(value, list) and all(isinstance(v, str) for v in value) else None
 
 
+def _one(now: Settings, wish: dict) -> dict:
+    """The page asks for one thing at a time, {"folder_add": path}, {"folder_remove": path}, {"switch": {source: on}} or {"move": [source, 1 or -1]}, and never
+    sends a list: a page that was left open would bring back what was taken away since. -> wish with the lists as they are to be"""
+    add, remove, switch, move = (wish.get(key) for key in ("folder_add", "folder_remove", "switch", "move"))
+    out = dict(wish)
+    if add is not None or remove is not None:
+        if not all(isinstance(path, str | None) for path in (add, remove)):
+            raise ValueError("設定的內容不對")
+        out["folders"] = [f for f in now.folders if f != remove] + ([add] if add else [])
+    if switch is not None:
+        if not isinstance(switch, dict) or not all(isinstance(on, bool) for on in switch.values()):
+            raise ValueError("設定的內容不對")
+        out["on"] = [s for s in now.on if s not in switch] + [s for s, on in switch.items() if on]
+    if move is not None:
+        if not isinstance(move, list) or len(move) != 2 or move[0] not in now.sources or move[1] not in (1, -1):
+            raise ValueError("設定的內容不對")
+        order = list(now.sources)
+        at = order.index(move[0])
+        order.insert(max(0, at + move[1]), order.pop(at))
+        out["sources"] = order
+    if switch and not set(switch) <= set(now.sources):
+        raise ValueError("設定的內容不對")
+    return out
+
+
 def changed(now: Settings, wish: dict, known: tuple[str, ...]) -> Settings:
     """now with what the page asks for. ValueError with words for the user when that makes no sense."""
+    wish = _one(now, wish)
     folders, sources, on = (_names(wish.get(key)) if key in wish else getattr(now, key) for key in ("folders", "sources", "on"))
     outing = wish.get("outing", now.outing)
     if None in (folders, sources, on) or not {*sources, *on} <= set(known) or not isinstance(outing, bool):

@@ -305,8 +305,11 @@ def readable(html: str, gone: list[str]) -> list[str]:
     return out
 
 
-def run_page(js: str, data: dict, kept: dict | None = None, place: dict | None = None, out: bool = False) -> dict:
-    return node(f"{WORLD}\nBROWSER.start({json.dumps(data)}, {json.dumps(kept or {})}, {json.dumps(place)}); BROWSER.outing({json.dumps(out)});\n{script(*page.MAIN_JS)}\n{js}\nprocess.stdout.write('', () => process.exit());")  # the page has timers that would go on
+END = "process.stdout.write('', () => process.exit());"  # the page has timers that would go on
+
+
+def run_page(js: str, data: dict, kept: dict | None = None, place: dict | None = None, out: bool = False, waits: bool = False) -> dict:
+    return node(f"{WORLD}\nBROWSER.start({json.dumps(data)}, {json.dumps(kept or {})}, {json.dumps(place)}); BROWSER.outing({json.dumps(out)});\n{script(*page.MAIN_JS)}\n{js}\n{'' if waits else END}")
 
 
 @needs_node
@@ -338,7 +341,7 @@ pages.peek = `<div class="spine-peek">${peekHtml('ABC-100')}</div>`; console.log
     def boxed(n: "Node | None") -> bool:
         return n is not None and ("--of:" in (n.attrs.get("style") or "") or bool({"detail-gallery", "spine-peek"} & n.classes) or boxed(n.parent))
     assert len(pictures) > 40 and [name for name, n in pictures if not boxed(n)] == []
-    assert [name for name, n in pictures if n.attrs.get("loading") != "lazy"] == []  # a hidden picture is fetched all the same unless it is a lazy one
+    assert pages["spines"].count("data-src=") > 1 and [name for name, n in pictures if n.attrs.get("loading") != "lazy" and ("src" in n.attrs or not n.attrs.get("data-src"))] == []  # a hidden picture is fetched all the same unless it is a lazy one, or has no address yet (spineLoad)
     assert re.search(r'class="detail-cover-ph" style="--tone', pages["detail"])
 
 
@@ -440,6 +443,15 @@ state.tab = 'settings'; leaveHiddenPage(true); openTab('actresses'); returnToPag
 
 
 @needs_node
+def test_a_code_goes_back_to_the_file_it_was_typed_for():
+    assert run_page("""
+const box = (path, value) => ({ name: 'code', value, defaultValue: '', form: { className: 'fill', dataset: { path, film: '' } }, getAttribute: () => '番號' });
+let boxes = [box('one.mp4', ''), box('two.mp4', 'ABC-1')]; document.querySelectorAll = sel => sel.startsWith('#view :is(input') ? boxes : [];
+state.tab = 'missing'; leaveHiddenPage(true); boxes = [box('one.mp4', ''), box('two.mp4', '')]; returnToPage(); const got = boxes.map(b => b.value);
+state.tab = 'missing'; leaveHiddenPage(true); boxes = [box('one.mp4', '')]; returnToPage(); console.log(JSON.stringify([got, boxes[0].value]));""", shown()) == [["", "ABC-1"], ""]
+
+
+@needs_node
 def test_the_form_of_openlist_is_drawn_again_only_with_news():
     assert run_page("""
 const said = { connected: false, address: '', tools: [], ready: false }; let times = 0; document.querySelector = sel => sel === '[data-openlist]' ? { set innerHTML(html) { times++; } } : null;
@@ -456,6 +468,15 @@ const status = () => ({ ok: true, json: async () => ({ state: 'idle', version: A
 Object.defineProperty(globalThis, 'fetch', { value: async path => path === '/api/status' && go === null ? status() : new Promise(done => { go = () => done(status()); }) });
 send = async () => null;
 (async () => { await askJob(); const first = kept.splice(0); go = 1; const old = askJob(); outing = false; const saving = saveOutingAuto(true); go(); await old; await saving; console.log(JSON.stringify([first, kept])); process.stdout.write('', () => end()); })();""", shown()) == [[True], [False]]
+
+
+@needs_node
+def test_a_phone_that_lies_open_hears_of_the_choice():
+    assert run_page("""
+const kept = [], end = process.exit; process.exit = () => {}; globalThis.keepOutingAuto = on => kept.push(on); let ok = true;
+Object.defineProperty(globalThis, 'fetch', { value: async () => { if (!ok) throw new Error('off'); return { ok: true, json: async () => ({ outing: true }) }; } });
+(async () => { await askOutingAuto(); ok = false; await askOutingAuto(); console.log(JSON.stringify(kept)); process.stdout.write('', () => end()); })();""", shown()) == [True]
+    assert "if (PHONE) setInterval" in script("main.js")
 
 
 def test_the_styles_leave_no_way_back_to_a_picture_and_the_button_looks_the_same():

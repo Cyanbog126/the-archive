@@ -31,7 +31,7 @@ const OUT_PAGES = ['library', 'actresses', 'analysis'], hiddenOut = page => !OUT
 // had typed is still there. It is kept in the memory of this page only.
 let leftPage = null;  // { page, typed: [[which box, what it said], …] }
 const typedBoxes = () => [...document.querySelectorAll('#view :is(input:not([type="checkbox"], [type="radio"], [type="file"]), textarea)')];
-const boxName = el => [el.form?.className, el.form?.dataset.film, el.name, el.getAttribute('aria-label')].join('|');
+const boxName = el => [el.form?.className, el.form?.dataset.film, el.form?.dataset.path, el.name, el.getAttribute('aria-label')].join('|');
 function leaveHiddenPage(byItself = false) {
   document.getElementById('msg').hidden = true;  // it may name a file
   if (!hiddenOut(state.tab)) return;
@@ -49,10 +49,26 @@ function returnToPage() {
 }
 
 // 離開時自動切換: the program keeps it for the computer and its phones; askJob() brings it to every page
-let outingSaves = 0;  // an answer that was asked for before the last press says nothing any more
+let outingSaves = 0, outingSaving = 0;  // an answer that was asked for before the last press was kept says nothing any more
 async function saveOutingAuto(on) {
-  const n = ++outingSaves, said = await send('/api/settings', { outing: on });
-  if (!said && n === outingSaves) globalThis.keepOutingAuto?.(!on);
+  const n = ++outingSaves;
+  outingSaving++;
+  const said = await send('/api/settings', { outing: on });
+  outingSaving--;
+  if (n !== outingSaves) return;
+  outingSaves++;
+  globalThis.keepOutingAuto?.(said ? on : !on);
+}
+function hearOuting(on, saves) { if (saves === outingSaves && !outingSaving && typeof on === 'boolean') globalThis.keepOutingAuto?.(on); }
+
+// A phone that lies open hears of the choice before it is left for the first time
+const OUTING_ASK_MS = 20000;
+async function askOutingAuto() {
+  const saves = outingSaves;
+  try {
+    const r = await fetch('/api/status', { cache: 'no-store' }), said = r.ok && await r.json();
+    if (said) hearOuting(said.outing, saves);
+  } catch (e) {}  // the computer is off
 }
 
 const pageScroll = {};

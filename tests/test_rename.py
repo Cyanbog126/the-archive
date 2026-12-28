@@ -359,7 +359,7 @@ def test_what_the_page_of_the_computer_asks(site):  # noqa: F811
     assert site.post("/api/rename", {"act": "do", "ids": [said["rows"][0]["id"]]}) == (200, {"ok": True})
     finished(site.library)
     assert (site.disk.root / "ABC-124.mp4").exists() and json.loads(site("GET", "/api/rename")[1])["last"]["films"] == 1
-    assert site.post("/api/rename", {"act": "undo"})[0] == 200
+    assert site.post("/api/rename", {"act": "undo", "id": json.loads(site("GET", "/api/rename")[1])["undo"]["id"]})[0] == 200
     finished(site.library)
     assert (site.disk.root / "x@abc-124.mp4").exists()
 

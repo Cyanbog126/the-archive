@@ -3,6 +3,7 @@ import re
 import sys
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import PurePosixPath
@@ -10,7 +11,7 @@ from pathlib import PurePosixPath
 from . import credentials, links, names
 from .files import load_own, save_json
 from .library import Library
-from .openlist import UNDER_WAY, OpenList, Task, Trouble, tidy_address
+from .openlist import ED2K_TOOLS, UNDER_WAY, OpenList, Task, Trouble, tidy_address
 from .scan import VIDEOS
 
 MOST_SENT = 5000
@@ -68,6 +69,7 @@ class Downloads:
         self._looked: tuple[float, list[Row]] = (0.0, [])
         self._done: set[tuple[bool, str]] = set()
         self._going: dict[str, Row] = {}
+        self._partly: dict[str, int] = {}  # the ends of the paths of films that are not whole -> how large they will be, 0 while they are still on their way
         self._watcher: threading.Thread | None = None
         library.arriving = self._arriving
 
@@ -93,7 +95,7 @@ class Downloads:
         with self._looking:
             save_json(self.setup_path, credentials.stored(asdict(setup)), private=True)
             if setup != self.setup:
-                self._going, self._looked, self._done = {}, (0.0, []), set()
+                self._going, self._partly, self._looked, self._done = {}, {}, (0.0, []), set()
             self.setup, self.key_error = setup, ""
 
     def connect(self, address: str, key: str) -> None:
@@ -123,14 +125,21 @@ class Downloads:
         self._keep(Setup())
 
     # --- the window ---
-    def read(self, text: str) -> list[dict]:
-        """The links in the text, with what we know about each."""
-        rows = []
-        for link in links.found(text, self.library.known()):
+    def read(self, text: str) -> dict:
+        """The links in the text, with what we know about each. Of a long list those that were never handed over come first; "more": how many of these are left out."""
+        rows, every = [], links.found(text, self.library.known(), links.MOST_READ)
+        if len(every) > links.MOST_LINKS:
+            every.sort(key=lambda link: link.key in self.sent)
+        for link in every[:links.MOST_LINKS]:
             before = self.sent.get(link.key, {})  # a bare number says nothing, but last time it may have had a name
             link = replace(link, name=link.name or before.get("name", ""), code=link.code or before.get("code", ""))
-            rows.append({**asdict(link), "have": link.code in self.library.films, "sent": before.get("at", "")})
-        return rows
+            rows.append({**asdict(link), "have": link.code in self.library.films, "sent": before.get("at", ""), "doubt": self._doubt(link.link)})
+        return {"links": rows, "more": sum(link.key not in self.sent for link in every[links.MOST_LINKS:])}
+
+    def _doubt(self, link: str) -> str:
+        """Why OpenList will probably not take it, "" when nothing is known against it. He may send it all the same."""
+        tool = self.setup.tool
+        return f"OpenList 不讓 {tool} 載 ed2k：會拒收，或改用你在它那裡設定過的迅雷。有磁力連結就改貼磁力連結" if link.startswith("ed2k:") and tool and tool not in ED2K_TOOLS else ""
 
     def hand_over(self, text: str, name: str = "", code: str = "") -> str:
         """One link; name and code are what stood beside it. Trouble when OpenList does not take it."""
@@ -163,6 +172,8 @@ class Downloads:
             return {"on": False, "rows": [], "error": ""}
         try:
             rows, error = [asdict(r) for r in _one_line_each(self._look())], ""
+            if self._going:
+                self.watch()  # it may have given up while OpenList was closed
         except Trouble as trouble:
             rows, error = [], str(trouble)
         return {"on": True, "tool": self.setup.tool, "folder": self.setup.folder, "rows": rows[:MOST_ROWS], "error": error}
@@ -191,19 +202,33 @@ class Downloads:
             when, rows = self._looked
             if when and time.monotonic() - when < FRESH_SECONDS:
                 return rows
-            rows = [row for task in self._there().tasks() if (row := self._row(task))]
+            pairs = [(row, task.size) for task in self._there().tasks() if (row := self._row(task))]
+            rows, moves = [row for row, _ in pairs], {}
             done = {(r.moves, r.id) for r in rows if r.state == "done"}
+            for row, size in pairs:  # what runs comes first, then the latest; what ends between the two questions stands in both answers
+                if row.moves and not (row.state in UNDER_WAY and (True, row.id) in done):
+                    moves.setdefault(row.what, (row.state, size))
             arrived = bool(done - self._done)
             self._done = done
-            self._going = {r.id: r for r in rows if r.state in UNDER_WAY and (r.moves, r.id) not in done}  # what ends between the two questions stands in both answers
+            self._going = {r.id: r for r in rows if r.state in UNDER_WAY and (r.moves, r.id) not in done}
+            self._partly = {what: 0 if state in UNDER_WAY else size for what, (state, size) in moves.items() if state in UNDER_WAY or state in ("failed", "stopped") and size}
             self._looked = (time.monotonic(), rows)
         if arrived:
             self.library.start()
         return rows
 
-    def _arriving(self) -> tuple[str, ...]:
-        """The files that are only partly there, as the ends of their paths."""
-        return tuple(r.what for r in self._going.values() if r.moves)
+    def _arriving(self) -> Callable[[str, int], bool]:
+        """Asks anew, as a move may just have begun. -> whether this file (path with /, bytes) is only partly there: it is on its way, or its move failed and it is
+        smaller than it should be."""
+        if self.ready:
+            self._looked = (0.0, [])
+            try:
+                self._look()
+            except Trouble:
+                pass  # what was known last still holds
+        partly = dict(self._partly)
+        ends = tuple(partly)
+        return lambda path, size: path.endswith(ends) and any(path.endswith(end) and (not whole or size < whole) for end, whole in partly.items())
 
     def watch(self) -> None:
         """Goes on looking when nobody has the page open, until everything has arrived."""

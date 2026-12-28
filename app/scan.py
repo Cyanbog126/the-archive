@@ -357,11 +357,11 @@ def scan(roots: list[str], *, known: Callable[[str], bool] | None = None, said: 
          said_path: Callable[[str, int], str] | None = None,
          language: Callable[[str], str] | None = None, read_nfo: Callable[[str], dict | None] | None = None,
          runtime: Callable[[str], int] | None = None,
-         measure: Callable[[str], dict | None] | None = None, seen: Callable[[int], None] = lambda n: None, arriving: tuple[str, ...] = ()) -> Report:
+         measure: Callable[[str], dict | None] | None = None, seen: Callable[[int], None] = lambda n: None, arriving: Callable[[str, int], bool] = lambda path, size: False) -> Report:
     """known: whether a source has a film under a code. said: the code the user typed for a file (name, bytes), "" when none, NOT_MINE to leave it out.
     said_path: the same with a full path, also used for skipped files.
     language, read_nfo and measure may come from a cache. seen: told now and then how many film files there are so far.
-    arriving: ends of the paths of files that are still being written; they wait for the next scan."""
+    arriving: whether a file (path with /, bytes) is still being written; it waits for the next scan."""
     began, report = time.monotonic(), Report()
     language = language or (lambda path: subtitles.language(Path(path)))
     read_nfo = read_nfo or (lambda path: nfo.read(Path(path)))
@@ -380,7 +380,7 @@ def scan(roots: list[str], *, known: Callable[[str], bool] | None = None, said: 
         for folder in _folders(Path(root), report.unreadable, seen):
             for file in folder.videos:
                 path = PurePath(file.path)
-                if (same := os.path.normcase(os.path.abspath(file.path))) in taken or path.as_posix().endswith(arriving):
+                if (same := os.path.normcase(os.path.abspath(file.path))) in taken or arriving(path.as_posix(), file.bytes):
                     continue
                 taken.add(same)
                 code = said_path(file.path, file.bytes) if said_path else said(path.name, file.bytes) if said else ""

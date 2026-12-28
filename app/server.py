@@ -273,7 +273,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.library.elsewhere(text_of(wish, "code"), text_of(wish, "number"))
 
     def _read_links(self, wish: dict) -> dict:
-        return {"links": self.downloads.read(text_of(wish, "text", links.MOST_TEXT))}
+        return self.downloads.read(text_of(wish, "text", links.MOST_TEXT))
 
     def _send_link(self, wish: dict) -> dict:
         warning = self.downloads.hand_over(text_of(wish, "link"), text_of(wish, "name"), text_of(wish, "code"))

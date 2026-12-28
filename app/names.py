@@ -21,7 +21,7 @@ NO_LABEL = frozenset(
     "AVC HEVC AV1 AAC AC3 EAC3 DD DDP DTS FLAC MP3 HDR HDR10 WEB WEBRIP WEBDL BLURAY BDRIP DVDRIP HDTV FHD UHD QHD HD SD VR X264 X265 H264 H265 "
     "MP4 MKV AVI WMV MOV PART PT DISC DISK CD DVD VOL EP NO RAW UNCENSORED LEAK LEAKED SUB SUBS CHS CHT ENG JAV PPV XXX FPS BIT REMUX "
     "KB MB GB TB KBPS MBPS HZ KHZ PX DPI CH MIN SEC VIDEO MOVIE FILM CLIP IMG MVI DSC VID WIN SCREEN RECORD SCENE SEASON PAGE TOP ALL "
-    "THE AND NEW OLD SITE COPY FINAL RTX GTX USB ISO COVID".split())
+    "THE AND NEW OLD SITE COPY FINAL RTX GTX USB ISO COVID LTX".split())
 MONTHS = frozenset("JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split())  # JUL-123 is a film, JUL-2024 a date
 
 TYPED = re.compile(r"([A-Z][A-Z0-9]*)[-_ ]([A-Z][A-Z0-9]*)[-_ ]([0-9]{2,6})")  # two words in front of the number
@@ -48,7 +48,7 @@ NUMBER_ONLY = (  # no site at all: only the way of writing tells them apart
     (re.compile(r"(?<![\dA-Za-z_-])(\d{6})_(\d{3})(?![\d])"), "1PONDO-{0}-{1}"),
     (re.compile(r"(?<![\dA-Za-z_-])(\d{6})_(\d{2})(?![\d])"), "10MUSUME-{0}-{1}"),
 )
-_END = r"(?![0-9])(?!\s*[pi]\b)"  # not 1080p
+_END = r"(?!\d)(?!\s*[pi]\b)"  # not 1080p; \d also means full-width digits: a number is never cut in two
 COMPOUND = re.compile(  # XXX-AV-22802. Not [XXX-AV] 1080p, 010120-001 (a number of Caribbeancom) or 2024 ABC-123: there it only says where the file is from
     r"(?<![A-Za-z0-9])XXX[-_ ]+AV[-_ ]+(?!(?:19|20)[0-9]{2}(?![0-9]).*(?<![A-Za-z])[A-Za-z]{2,6}[-_][0-9]{3,5}(?![0-9]))([0-9]{4,6})" + _END + r"(?!(?<=[0-9]{6})[-_][0-9]{3}(?![0-9pi]))", re.I)
 SHAPES = (  # (pattern, sure)

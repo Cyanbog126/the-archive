@@ -100,7 +100,7 @@ function startOpen(how) {
 function startLookUp() {  // the sites he has ticked are asked from now on
   const ids = [...document.querySelectorAll('[data-start-site]:checked')].map(box => box.dataset.startSite);
   if (!ids.length) { alertBox('先勾一個網站'); return; }
-  saveSettings({ sources: SOURCES.map(s => s.id), on: SOURCES.filter(s => s.on || ids.includes(s.id)).map(s => s.id) });
+  saveSettings({ switch: Object.fromEntries(ids.map(id => [id, true])) });
 }
 function startClick(press) {
   return press('start-skip', async d => {
