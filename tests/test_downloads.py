@@ -313,3 +313,29 @@ def test_it_looks_again_once_openlist_is_back(ready, there):
     there.task("offline_download_transfer", MOVE, 1, 50)
     ready("GET", "/api/links")
     assert ready.downloads._watcher.is_alive()
+
+
+def test_a_failed_move_hides_no_film_that_was_there_before(ready, there, monkeypatch):
+    """OpenList keeps the failed ones for ever, and with a folder of its own as root the end of the path is only the name."""
+    monkeypatch.setattr(downloads, "WATCH_SECONDS", 60)
+    old, half = ready.disk.film("old/CORAL-012.mp4", 900), ready.disk.film("new/CORAL-013.mp4", 900)
+    os.utime(old, (1_700_000_000,) * 2)
+    for name in ("CORAL-012", "CORAL-013"):
+        there.task("offline_download_transfer", MOVE.replace("CORAL-012", name), 7, 50, size=1000 << 20)
+    ready.library.start()
+    films = finished(ready.library).films
+    assert "CORAL-012" in films and "CORAL-013" not in films and half.exists()
+
+
+def test_what_openlist_says_about_a_time():
+    assert downloads._seconds("2026-01-02T03:04:05.123456789+08:00") == pytest.approx(1767294245.1, abs=.1)
+    assert [downloads._seconds(x) for x in ("", "soon")] == [0.0, 0.0] and downloads._seconds("0001-01-01T00:00:00Z") <= 0
+    assert downloads._written("/not/there.mp4") == float("inf")
+
+
+def test_what_he_has_does_not_stand_in_the_way_of_the_rest_of_a_long_list(ready):
+    ready.disk.film("CORAL-012.mp4")
+    ready.library.start(), finished(ready.library)
+    have = "\n".join(f"magnet:?xt=urn:btih:{n:040x}&dn=CORAL-012.mp4" for n in range(1, 121))
+    said = ready.post("/api/links/read", {"text": have + "\n" + "\n".join(f"{n:040x}" for n in range(500, 530))})[1]
+    assert [r["key"] for r in said["links"][:30]] == [f"{n:040x}" for n in range(500, 530)] and said["more"] == 0 and said["links"][40]["have"]

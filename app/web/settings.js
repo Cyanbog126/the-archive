@@ -235,6 +235,7 @@ function settingsClick(e) {  // -> whether the press was for this page
     || press('weekly-new', async () => { weeklyAsked = true; if (await send('/api/weekly', {})) askJob(); })
     || press('weekly-later', weeklyPutOff)
     || press('links-send', sendLinks)
+    || press('links-next', () => readLinks(linksDraft))
     || startClick(press)
     || press('ren-do', () => renAct({ act: 'do', ids: renPicked().map(r => r.id) }))
     || press('ren-undo', d => renAct({ act: 'undo', id: d.renUndo }))

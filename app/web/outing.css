@@ -23,7 +23,7 @@ html.outing .spine .spine-title { top: calc(var(--spine-h) * .104); max-height: 
 @media (max-width: 760px) { html.outing .lib-code { font-size: 17px; } html.outing .lib-date { display: none; } }
 
 /* What a shelf of comics does not have: files, folders, downloads, settings, stills, other names and readings, help, sources */
-html.outing :is([data-group="links"], [data-group="settings"], #subnav :is([data-tab="missing"], [data-tab="copies"]), .copies-sec, .same-sec, #stats, .hint, [data-go], .detail-ext, .detail-file, [data-open-lib], .lib-btns .note, .detail-lib-btns .note, [data-menu="about"]),
+html.outing :is([data-group="links"], [data-group="settings"], #subnav :is([data-tab="missing"], [data-tab="copies"]), .copies-sec, .same-sec, .lib-main > .note, #stats, .hint, [data-go], .detail-ext, .detail-file, [data-open-lib], .lib-btns .note, .detail-lib-btns .note, [data-menu="about"]),
 html.outing :is(.reading, .detail-act-sub, .detail-title-ja) { display: none !important; }
 html.outing .detail-sec:has(.detail-gallery) { display: none !important; }
 /* a link would show its address below, and lead there */

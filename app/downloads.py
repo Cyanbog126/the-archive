@@ -1,4 +1,5 @@
 """The window for links: which OpenList they go to, what was handed over, and how far it is. When something has arrived, the library looks through its folders."""
+import os
 import re
 import sys
 import threading
@@ -6,9 +7,10 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from . import credentials, links, names
+from .diskpaths import disk_path
 from .files import load_own, save_json
 from .library import Library
 from .openlist import ED2K_TOOLS, UNDER_WAY, OpenList, Task, Trouble, tidy_address
@@ -18,6 +20,7 @@ MOST_SENT = 5000
 MOST_ROWS = 60
 FRESH_SECONDS = 2     # several pages may ask at once
 WATCH_SECONDS = 60
+CLOCKS_APART = 3600  # OpenList may run on another machine
 QUIET_LOOKS = 3       # so often nothing under way: between a download and its move there is a gap
 DOWNLOAD = re.compile(r"download (.+) to \((.*)\)", re.S)  # how OpenList calls its tasks
 MOVE = re.compile(r"(?:transfer|upload) \[.*?\]\((.*)\) to \[(.*?)\]\((.*)\)", re.S)
@@ -126,15 +129,19 @@ class Downloads:
 
     # --- the window ---
     def read(self, text: str) -> dict:
-        """The links in the text, with what we know about each. Of a long list those that were never handed over come first; "more": how many of these are left out."""
+        """The links in the text, with what we know about each. Of a long list those that are new come first; "more": how many of these are left out."""
         rows, every = [], links.found(text, self.library.known(), links.MOST_READ)
+
+        def known(link: links.Link) -> bool:  # there is a reason not to send it, so it may not stand in the way of the others
+            code = link.code or self.sent.get(link.key, {}).get("code", "")
+            return link.key in self.sent or code in self.library.films or bool(self._doubt(link.link))
         if len(every) > links.MOST_LINKS:
-            every.sort(key=lambda link: link.key in self.sent)
+            every.sort(key=known)
         for link in every[:links.MOST_LINKS]:
             before = self.sent.get(link.key, {})  # a bare number says nothing, but last time it may have had a name
             link = replace(link, name=link.name or before.get("name", ""), code=link.code or before.get("code", ""))
             rows.append({**asdict(link), "have": link.code in self.library.films, "sent": before.get("at", ""), "doubt": self._doubt(link.link)})
-        return {"links": rows, "more": sum(link.key not in self.sent for link in every[links.MOST_LINKS:])}
+        return {"links": rows, "more": sum(not known(link) for link in every[links.MOST_LINKS:])}
 
     def _doubt(self, link: str) -> str:
         """Why OpenList will probably not take it, "" when nothing is known against it. He may send it all the same."""
@@ -202,7 +209,7 @@ class Downloads:
             when, rows = self._looked
             if when and time.monotonic() - when < FRESH_SECONDS:
                 return rows
-            pairs = [(row, task.size) for task in self._there().tasks() if (row := self._row(task))]
+            pairs = [(row, (task.size, _seconds(task.began))) for task in self._there().tasks() if (row := self._row(task))]
             rows, moves = [row for row, _ in pairs], {}
             done = {(r.moves, r.id) for r in rows if r.state == "done"}
             for row, size in pairs:  # what runs comes first, then the latest; what ends between the two questions stands in both answers
@@ -211,7 +218,7 @@ class Downloads:
             arrived = bool(done - self._done)
             self._done = done
             self._going = {r.id: r for r in rows if r.state in UNDER_WAY and (r.moves, r.id) not in done}
-            self._partly = {what: 0 if state in UNDER_WAY else size for what, (state, size) in moves.items() if state in UNDER_WAY or state in ("failed", "stopped") and size}
+            self._partly = {what: (0, 0.0) if state in UNDER_WAY else half for what, (state, half) in moves.items() if state in UNDER_WAY or state in ("failed", "stopped") and half[0]}
             self._looked = (time.monotonic(), rows)
         if arrived:
             self.library.start()
@@ -219,7 +226,8 @@ class Downloads:
 
     def _arriving(self) -> Callable[[str, int], bool]:
         """Asks anew, as a move may just have begun. -> whether this file (path with /, bytes) is only partly there: it is on its way, or its move failed and it is
-        smaller than it should be."""
+        smaller than it should be. A failed move stays in the list of OpenList for ever, and only the end of the path is known: a film of the same name that was
+        there before the move began, in whatever folder, is not what it left behind."""
         if self.ready:
             self._looked = (0.0, [])
             try:
@@ -228,7 +236,7 @@ class Downloads:
                 pass  # what was known last still holds
         partly = dict(self._partly)
         ends = tuple(partly)
-        return lambda path, size: path.endswith(ends) and any(path.endswith(end) and (not whole or size < whole) for end, whole in partly.items())
+        return lambda path, size: path.endswith(ends) and any(path.endswith(end) and (not whole or size < whole and _written(path) > began - CLOCKS_APART) for end, (whole, began) in partly.items())
 
     def watch(self) -> None:
         """Goes on looking when nobody has the page open, until everything has arrived."""
@@ -249,6 +257,21 @@ class Downloads:
                 if str(trouble) != told:
                     print(f"[links] {trouble}", file=sys.stderr, flush=True)
                 quiet, told = quiet + 1, str(trouble)
+
+
+def _seconds(when: str) -> float:
+    """What OpenList says about a time, 0 when it says nothing: then every file is younger."""
+    try:
+        return datetime.fromisoformat(when).timestamp()
+    except (ValueError, OverflowError, OSError):
+        return 0.0
+
+
+def _written(path: str) -> float:
+    try:
+        return os.stat(disk_path(str(Path(path)))).st_mtime
+    except OSError:
+        return float("inf")  # nobody knows: as if it were new
 
 
 def _one_line_each(rows: list[Row]) -> list[Row]:

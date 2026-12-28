@@ -96,7 +96,7 @@ function libGrouped(rows, turn = 1) {  // -> [[group, its rows], ...]; turn -1 =
   return [...groups].sort(([x], [y]) => order(x, y));
 }
 // About as many spines as fill the window, so that it is full at once
-const shelfScreen = () => Math.ceil(window.innerWidth / 22) * Math.ceil(window.innerHeight / 290);
+const shelfScreen = () => Math.max(LIST_FIRST, Math.ceil(window.innerWidth / 22) * Math.ceil(window.innerHeight / 290));  // a window that is not there yet has no size
 function libShelf(rows) {
   // Her name never stands alone at the end of a board: it travels with her first title
   const shelve = ([g, own]) => own.map((r, i) => () => i ? libSpine(r) : `<div class="shelf-start">${shelfCard(g, own)}${libSpine(r)}</div>`);

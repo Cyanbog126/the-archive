@@ -4,6 +4,7 @@ import base64
 import pytest
 
 from app import links
+from test_outing import END, needs_node, run_page, shown
 
 A, B, C = "0123456789abcdef0123456789abcdef01234567", "ab" * 20, "fedcba9876543210fedcba9876543210fedcba98"
 E = "0f" * 16
@@ -56,3 +57,30 @@ def test_the_text_beside_a_link_names_the_film():
 def test_a_code_without_a_hyphen_counts_when_there_is_such_a_film():
     text = f"magnet:?xt=urn:btih:{A}&dn=blue069"
     assert codes(text) == [(A, "")] and codes(text, lambda code: code == "BLUE-069") == [(A, "BLUE-069")]
+
+
+LONG = """
+const every = Array.from({ length: 230 }, (_, i) => ({ key: `k${i}`, link: `l${i}`, name: '', code: '', have: i > 224, sent: '', doubt: '' })), gone = new Set(), broken = new Set(BROKEN), later = () => new Promise(done => setTimeout(done, 5));
+globalThis.fetch = async (path, o = {}) => { const b = o.body && JSON.parse(o.body); let said = { on: true, rows: [], error: '' };
+  if (path === '/api/links/read') { const left = every.filter(r => !gone.has(r.key)); said = { links: left.slice(0, 100), more: left.slice(100).filter(r => !r.have).length }; }
+  if (path === '/api/links/send') { if (broken.has(b.link)) return { ok: false, status: 400, json: async () => ({ error: 'no' }) }; gone.add(b.link.replace('l', 'k')); said = {}; }
+  return { ok: true, status: 200, json: async () => said }; };
+(async () => { linksDraft = 'x'; await readLinks('x');
+"""
+
+
+@needs_node
+def test_the_page_goes_on_with_a_long_list_and_does_not_tick_again_what_he_left_out():
+    out = run_page(LONG.replace("BROKEN", "[]") + """
+  linksChange({ target: { checked: false, dataset: { linkPick: 'k3' } } }); const got = [linkPicked().length, linksMore];
+  await sendLinks(); await later(); got.push(linkPicked().length, linksMore, linkRows.find(r => r.key === 'k3').pick); await sendLinks(); await later(); got.push(linkPicked().length, linksMore);
+  await sendLinks(); await later(); console.log(JSON.stringify([got, gone.size, linkRows.filter(r => !r.ok && !r.have).map(r => r.key)]));""" + END + "})();", shown(), waits=True)
+    assert out == [[99, 125, 99, 26, False, 26, 0], 224, ["k3"]], out
+
+
+@needs_node
+def test_after_a_failure_he_reads_it_first_and_goes_on_with_a_button():
+    out = run_page(LONG.replace("BROKEN", "['l5']") + """
+  await sendLinks(); await later(); const html = linksFoundHtml(), got = [linkRows.find(r => r.key === 'k5').ok, html.includes('data-links-next'), linksMore]; await readLinks(linksDraft);
+  got.push(linkRows[0].key, linkRows[0].pick, linkPicked().length, linksFoundHtml().includes('data-links-next')); console.log(JSON.stringify(got));""" + END + "})();", shown(), waits=True)
+    assert out == [False, True, 125, "k5", False, 99, False], out
