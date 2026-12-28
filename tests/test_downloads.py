@@ -64,7 +64,7 @@ def test_setting_it_up(site, there):  # noqa: F811
     assert site.post("/api/openlist", {"act": "forget"})[1] == nothing and KEY not in (site.library.data / "openlist.json").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("wish, words", [({"key": "wrong-wrong-wrong"}, "不認得這把金鑰"), ({"key": VISITOR}, "沒有離線下載的權限"), ({"key": "短"}, "不像 OpenList 的金鑰"), ({"key": "a\r\nX: 12345678"}, "不像 OpenList 的金鑰"),
+@pytest.mark.parametrize("wish, words", [({"key": "wrong-wrong-wrong"}, "不認得這個令牌"), ({"key": VISITOR}, "沒有離線下載的權限"), ({"key": "短"}, "不像 OpenList 的令牌"), ({"key": "a\r\nX: 12345678"}, "不像 OpenList 的令牌"),
                                          ({"address": "http://127.0.0.1:1"}, "是不是沒開"), ({"address": "what is this"}, "不像 OpenList 的網址")])
 def test_what_can_go_wrong_is_said_and_nothing_is_kept(site, there, wish, words):  # noqa: F811
     status, said = site.post("/api/openlist", {"act": "connect", "address": there.address, "key": KEY, **wish})
@@ -116,6 +116,19 @@ def test_what_openlist_does_not_take(ready, there):
     assert len(there.links()) == 1
 
 
+def test_ed2k_with_a_tool_that_openlist_does_not_let_take_it(ready, there):
+    """OpenList 4.2.10 lets only 115 and Thunder take ed2k. With Thunder set up beside PikPak it changes over by itself, so this is said and not forbidden."""
+    ed2k = f"ed2k://|file|CORAL-012.mp4|123456|{'ab' * 16}|/"
+    rows = ready.post("/api/links/read", {"text": f"{ed2k}\n{LINK}"})[1]["links"]
+    assert "PikPak" in rows[0]["doubt"] and rows[1]["doubt"] == ""
+    status, said = ready.post("/api/links/send", {"link": ed2k})
+    assert status == 400 and "ed2k" in said["error"] and "PikPak" in said["error"] and "磁力連結" in said["error"] and "protocol" not in said["error"] and not ready.downloads.sent
+    there.tools.append("Thunder")
+    assert ready.post("/api/links/send", {"link": ed2k})[0] == 200
+    assert ready.post("/api/openlist", {"act": "choose", "tool": "Thunder"})[0] == 200
+    assert ready.post("/api/links/read", {"text": ed2k})[1]["links"][0]["doubt"] == ""
+
+
 def test_nothing_goes_anywhere_before_it_is_set_up(site):  # noqa: F811
     assert "還沒接上" in site.post("/api/links/send", {"link": LINK})[1]["error"]
     assert json.loads(site("GET", "/api/links")[1]) == {"on": False, "rows": [], "error": ""}
@@ -140,7 +153,8 @@ def test_how_far_they_are(ready, there, monkeypatch):
 def test_a_program_on_windows_that_downloads(ready, there):
     there.task("offline_download_transfer", r"transfer [](D:\openlist\temp\qBittorrent\1\[x] DUNE-007 (1)\DUNE-007.mp4) to [/影片](/[x] DUNE-007 (1))", 1, 80)
     assert [(r["code"], r["name"]) for r in json.loads(ready("GET", "/api/links")[1])["rows"]] == [("DUNE-007", "DUNE-007.mp4")]
-    assert ready.downloads._arriving() == ("/[x] DUNE-007 (1)/DUNE-007.mp4",)
+    partly = ready.downloads._arriving()
+    assert partly("D:/films/[x] DUNE-007 (1)/DUNE-007.mp4", 5) and not partly("D:/films/DUNE-007.mp4", 5)
 
 
 def test_what_runs_comes_first_and_then_the_latest(ready, there):
@@ -241,3 +255,61 @@ def test_the_key_goes_nowhere_else(there):
     server.shutdown()
     server.server_close()
     assert there.asked == []
+
+
+MOVE = "transfer [/雲端](/tmp/1/CORAL-012.mp4) to [/影片](/)"
+
+
+def test_a_file_that_was_on_its_way_when_the_program_was_closed_still_waits(ready, there, monkeypatch):
+    monkeypatch.setattr(downloads, "WATCH_SECONDS", 60)
+    ready.disk.film("CORAL-012.mp4", 900)
+    move = there.task("offline_download_transfer", MOVE, 1, 50, size=1000 << 20)
+    again = Downloads(ready.library)  # as after a new start: it has asked nothing yet
+    assert not again._looked[0]
+    ready.library.start()
+    assert "CORAL-012" not in finished(ready.library).films
+    move.update(state=7)  # the disk is full, say: half a film stays behind
+    ready.library.start()
+    assert "CORAL-012" not in finished(ready.library).films
+    ready.disk.film("CORAL-012.mp4", 1000)  # he has put the whole film there himself
+    ready.library.start()
+    assert "CORAL-012" in finished(ready.library).films
+
+
+def test_a_move_that_begins_during_the_scan_is_noticed(ready, there, monkeypatch):
+    monkeypatch.setattr(downloads, "WATCH_SECONDS", 60)
+    ready.disk.film("CORAL-012.mp4", 900)
+    from app import library
+    real, moves = library.scan, []
+
+    def scan(*args, **more):
+        report = real(*args, **more)
+        moves or moves.append(there.task("offline_download_transfer", MOVE, 1, 50))
+        return report
+    monkeypatch.setattr(library, "scan", scan)
+    ready.library.start()
+    assert "CORAL-012" not in finished(ready.library).films
+
+
+def test_the_key_is_in_no_message(ready, there):
+    there.refuse = f"no such storage, asked by {KEY}"
+    said = ready.post("/api/links/send", {"link": LINK})[1]["error"]
+    assert "no such storage" in said and KEY not in said
+    there.task("offline_download_transfer", MOVE, 7, 0, f"cannot open http://x/?token={KEY}")
+    assert "cannot open" in (text := ready("GET", "/api/links")[1].decode()) and KEY not in text
+
+
+def test_a_long_list_goes_on_after_the_first_hundred(ready):
+    text = "\n".join(f"{n:040x}" for n in range(1, 131))
+    first = ready.post("/api/links/read", {"text": text})[1]
+    assert len(first["links"]) == 100 and first["more"] == 30
+    ready.downloads.sent = {r["key"]: {"key": r["key"], "at": "2026-01-02"} for r in first["links"]}
+    then = ready.post("/api/links/read", {"text": text})[1]
+    assert [r["key"] for r in then["links"][:30]] == [f"{n:040x}" for n in range(101, 131)] and then["more"] == 0
+
+
+def test_it_looks_again_once_openlist_is_back(ready, there):
+    until(lambda: not (ready.downloads._watcher and ready.downloads._watcher.is_alive()))
+    there.task("offline_download_transfer", MOVE, 1, 50)
+    ready("GET", "/api/links")
+    assert ready.downloads._watcher.is_alive()

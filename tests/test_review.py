@@ -227,9 +227,9 @@ def test_fast_completion_and_disconnect(data, monkeypatch):
         assert start.call_count == 1
         tasks.return_value = [replace(task, state="run")]
         dl.state()
-        assert dl._arriving()
+        assert dl._arriving()("/films/ABC-123.mp4", 5)
         dl.forget()
-        assert not dl._arriving()
+        assert not dl._arriving()("/films/ABC-123.mp4", 5)
 
 
 def test_what_ends_while_openlist_is_asked_is_not_left_out(data, monkeypatch):
@@ -238,9 +238,9 @@ def test_what_ends_while_openlist_is_asked_is_not_left_out(data, monkeypatch):
     dl.setup = downloads.Setup("http://127.0.0.1", "dummy-value", "local", "/a")
     ends = openlist.Task("t", True, "transfer [X](/src/ABC-123.mp4) to [a](/)", "done", 100, "", "")
     waiting = []
-    with patch.object(openlist.OpenList, "tasks", return_value=[replace(ends, state="run"), ends]), patch.object(dl.library, "start", side_effect=lambda: waiting.append(dl._arriving())):
+    with patch.object(openlist.OpenList, "tasks", return_value=[replace(ends, state="run"), ends]), patch.object(dl.library, "start", side_effect=lambda: waiting.append(dl._arriving()("/films/ABC-123.mp4", 5))):
         dl.state()
-    assert waiting == [()]
+    assert waiting == [False]
 
 
 def test_accepted_even_if_log_fails(data):

@@ -85,6 +85,18 @@ def test_old_code_pages(disk, text, encoding, answer):
     assert subtitles.language(file) == answer and text.splitlines()[2] in subtitles.to_vtt(file)
 
 
+@pytest.mark.parametrize("encoding", ["big5", "gb18030"])
+@pytest.mark.parametrize("text", ["你好，明天见。", "我在这里等你。", "你怎麼還沒回來？", "他們明天會來嗎", "好的", "ABC 123"])
+def test_a_short_line_in_an_old_code_page(disk, text, encoding):
+    """Nearly every text in gb18030 can be read as big5 as well, as rare characters."""
+    try:
+        text.encode(encoding)
+    except UnicodeEncodeError:
+        pytest.skip("cannot be written in it")
+    file = disk.text("ABC-123.zh.srt", f"1\n00:00:01,000 --> 00:00:03,000\n{text}\n", encoding)
+    assert text in subtitles.to_vtt(file)
+
+
 @pytest.mark.parametrize("slash", ["", os.sep])
 def test_a_disk_that_is_away_keeps_its_films_as_they_were(disk, data, slash):
     disk.film("d/ABC-123.mp4"), disk.text("d/ABC-123.nfo", NFO), disk.picture("d/ABC-123.png"), disk.film("e/ABC-124.mp4")

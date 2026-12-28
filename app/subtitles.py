@@ -15,6 +15,7 @@ IN_NAME = (  # what stands at the end first: "中文字幕.ja" is Japanese
     (re.compile(r"日文|日本語"), "ja"),
 )
 KANA, HAN = re.compile(r"[ぁ-ゖァ-ヺ]"), re.compile(r"[\u4e00-\u9fff]")
+EVERYDAY = "的是不了我你在有人這这個个他她們们來来好嗎吗啊吧麼么什那就都也要說说會会沒没對对很到啦呢上大一下去看想快等知道"
 SAMPLE = 64 << 10
 MOST_BYTES = 8 << 20
 SRT_TIME = re.compile(r"\b(\d{1,2}):(\d{2}):(\d{2}),(\d{3})\b")
@@ -33,6 +34,10 @@ def _as(body: bytes, encoding: str) -> str | None:
         return body[:error.start].decode(encoding, "replace") if error.start >= len(body) - 4 else None  # a sample may end in the middle of a character
 
 
+def _everyday(text: str) -> int:
+    return sum(map(text.count, EVERYDAY))
+
+
 def decode(body: bytes) -> str:
     """Old files are often in the code page of the machine they were made on."""
     if body[:2] in (b"\xff\xfe", b"\xfe\xff"):
@@ -40,6 +45,8 @@ def decode(body: bytes) -> str:
     for encoding in ("utf-8-sig", "big5", "cp932", "gb18030"):
         text = _as(body, encoding)
         if text is not None and (encoding != "cp932" or _japanese(text)):  # nearly anything can be read as gb18030, so kana are looked for before
+            if encoding == "big5" and (other := _as(body, "gb18030")) is not None and _everyday(other) > _everyday(text):
+                return other  # most of what is written in gb18030 can be read as big5 too, as rare characters
             return text
     return body.decode("utf-8", "replace")
 

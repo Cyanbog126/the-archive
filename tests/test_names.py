@@ -14,8 +14,8 @@ SURE = {
     "1pondo_010120_001": "1PONDO-010120-001", "010120-001-CARIB": "CARIB-010120-001", "carib-010120-001": "CARIB-010120-001",
     "caribpr-010120_001": "CARIBPR-010120-001", "10musume_010120_01": "10MUSUME-010120-01", "Tokyo-Hot-n1234": "TOKYO-HOT-N1234",
 }
-GUESS = {"ABC 123": "ABC-123", "ABC_123": "ABC-123", "abc123": "ABC-123", "010120-001": "CARIB-010120-001", "010120_001": "1PONDO-010120-001"}
-NOTHING = ["最新位址獲取", "video12345", "JUL-2024 holiday", "x264-1080", "2024-01-02", "IMG_1234", "Season 1", "1000"]
+GUESS = {"ABC 123": "ABC-123", "ABC_123": "ABC-123", "abc123": "ABC-123", "[LTX-02] qzx781": "QZX-781", "010120-001": "CARIB-010120-001", "010120_001": "1PONDO-010120-001"}
+NOTHING = ["最新位址獲取", "video12345", "JUL-2024 holiday", "x264-1080", "2024-01-02", "IMG_1234", "Season 1", "1000", "LTX-002", "QZX-781９"]  # the last one: a number is not cut in two
 
 
 @pytest.mark.parametrize("text", SURE)

@@ -26,7 +26,7 @@ function renSaidHtml() {  // how the last time went, and the way back
   const { last = {}, undo } = ren, { act, films, failed = [], changed } = last;
   const back = !undo ? '' : !undo.whole ? '上次改到一半程式就停了。先按「復原」，再重新改一次。' : act === 'do' && films ? `改好了 ${num(films)} 部。` : `上次改名：${esc(undo.at)}，${num(undo.films)} 部。`;
   return `${job?.error ? `<p class="job-error">${esc(job.error)}</p>` : ''}${act === 'undo' ? `<p>${films ? `${num(films)} 部改回原來的檔名了。` : failed.length ? '沒有改回來。' : '那些檔案已經不在了，沒有要改回來的。'}</p>` : ''}
-    ${back ? `<p class="ren-back"><span>${back}</span><button class="ctl" type="button" data-ren-undo="1">復原</button></p>` : ''}
+    ${back ? `<p class="ren-back"><span>${back}</span><button class="ctl" type="button" data-ren-undo="${esc(undo.id)}">復原</button></p>` : ''}
     ${changed ? `<p class="job-error">${num(changed)} 部的檔案剛剛有變動，所以沒有改。看過再按一次。</p>` : ''}
     ${failed.length ? `<details class="fold ren-failed"${failed.length > 5 ? '' : ' open'}><summary>沒改成的 ${num(failed.length)} 部</summary>${renNotHtml(failed)}</details>` : ''}`;
 }
@@ -43,7 +43,8 @@ function renHtml() {
     rows.push(() => `<h3>番號不確定的 ${num(left.length)} 部</h3><p class="note">番號沒錯的話，自己勾起來。認錯了就在旁邊改掉，按「存」。</p>`);
     for (const r of left) rows.push(() => renRowHtml(r));
   }
-  const list = `${rows.length ? longList('ren-list', rows) : ''}
+  // All at once: the find of the browser is how somebody looks whether a certain file is among them
+  const list = `${rows.length ? longList('ren-list', rows, rows.length) : ''}
     ${!can.length && ren && !runs ? '<div class="empty">檔名都很整齊，沒有要改的</div>' : ''}`;
   return `<p class="note">把檔名改成番號，字幕、NFO、圖片和預告片會一起改，資料夾的名字不動。按了才會改，改完可以復原。<br>下載軟體、Jellyfin 和 Kodi 認的是舊檔名，還在下載或做種的先別改。</p>
     ${ren ? renSaidHtml() : runs ? '' : '<p class="note">看檔名中…</p>'}${can.length || runs ? `<div class="ren-bar" data-ren-bar>${renBarHtml()}</div>` : ''}${list}
@@ -54,6 +55,7 @@ function showRen() {
   if (state.tab !== 'rename') return;
   listRest = [];
   fillPart('ren', renHtml());
+  keepFree();
   fillLater();
 }
 async function askRen() {
@@ -67,7 +69,7 @@ async function askRen() {
   showRen();
 }
 async function renAct(wish) {
-  if (!await send('/api/rename', wish)) return;
+  if (!await send('/api/rename', wish)) { if (wish.act === 'undo') askRen(); return; }  // there may be another one to take back now
   ren = { ...ren, rows: [], last: {}, undo: null };
   jobBegins('rename');
   showRen();

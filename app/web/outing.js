@@ -9,6 +9,7 @@
   const isOn = () => root.classList.contains('outing'), isCovered = () => root.classList.contains('covered');
   const kept = key => { try { return localStorage.getItem(key) === '1'; } catch (e) { return false; } };
   const keep = (key, on) => { try { if (on) localStorage.setItem(key, '1'); else localStorage.removeItem(key); } catch (e) {} };
+  let auto = kept(AUTO);  // also here: a browser that keeps nothing for this page still has to switch
   const stop = m => {
     if (!m.paused) stopped.push(m);
     m.pause();
@@ -37,7 +38,7 @@
   // the browser says pagehide first, and then that the page is hidden.
   const leave = () => {
     gone = true;
-    if (kept(AUTO) && !isOn() && !closing && (document.hidden || windows())) { keep(KEY, true); apply(true, true); }
+    if (auto && !isOn() && !closing && (document.hidden || windows())) { keep(KEY, true); apply(true, true); }
     cover();
   };
   const back = () => { if (inUse()) gone = false; };
@@ -86,12 +87,14 @@
   }, true);
   window.addEventListener('popstate', () => { if (isCovered()) uncover(false); });  // 返回 closes the player in the same moment (overlays.js)
   window.addEventListener('storage', e => {  // another tab; one that nobody looks at stays a comic collection when he turns it off there
-    if (e.key === KEY) { const on = e.newValue === '1' || (kept(AUTO) && !inUse()); if (on !== isOn()) apply(on, on); }
+    if (e.key === KEY) { const on = e.newValue === '1' || (auto && !inUse()); if (on !== isOn()) apply(on, on); }
+    if (e.key === AUTO) showAuto(e.newValue === '1');
   });
   // Chosen at the computer and kept there for every device (nav.js). Here is only the copy for the moment the page is left.
-  window.keepOutingAuto = on => { keep(AUTO, on); document.querySelectorAll('[data-outing-auto]').forEach(box => { box.checked = on; }); };
-  document.addEventListener('change', e => { if (e.target.closest?.('[data-outing-auto]')) { keep(AUTO, e.target.checked); window.saveOutingAuto?.(e.target.checked); } });
-  window.outingAuto = () => `<label class="outing-auto"><input type="checkbox" data-outing-auto${kept(AUTO) ? ' checked' : ''}><span><b>離開時自動切換</b><small>切到別的分頁、視窗或程式，馬上變成漫畫。回來按眼睛才會變回來，再離開又會變。手機也會跟著。</small></span></label>`;
+  const showAuto = on => { auto = on; document.querySelectorAll('[data-outing-auto]').forEach(box => { box.checked = on; }); };
+  window.keepOutingAuto = on => { keep(AUTO, on); showAuto(on); };
+  document.addEventListener('change', e => { if (e.target.closest?.('[data-outing-auto]')) { window.keepOutingAuto(e.target.checked); window.saveOutingAuto?.(e.target.checked); } });
+  window.outingAuto = () => `<label class="outing-auto"><input type="checkbox" data-outing-auto${auto ? ' checked' : ''}><span><b>離開時自動切換</b><small>切到別的分頁、視窗或程式，馬上變成漫畫。回來按眼睛才會變回來，再離開又會變。手機也會跟著。</small></span></label>`;
   window.addEventListener('pageshow', e => {  // back from the back-forward cache, which gets no storage events
     closing = false;
     back();

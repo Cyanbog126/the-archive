@@ -81,4 +81,6 @@ class _Answers(BaseHTTPRequestHandler):
             return self._say(500, said)
         if body["tool"] not in there.tools:
             return self._say(500, f"failed get offline download tool: tool {body['tool']} not found")
+        if body["tool"] in ("PikPak", "qBittorrent") and "Thunder" not in there.tools and any(url.startswith("ed2k://") for url in body["urls"]):  # with Thunder it takes that one instead
+            return self._say(500, f"ed2k protocol is not supported by {body['tool']}. Please configure and use Thunder/ThunderX/ThunderBrowser for ed2k links")
         self._say(200, data={"tasks": [there.task("offline_download", f"download {url} to ({body['path']})", 0) for url in body["urls"]]})

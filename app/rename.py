@@ -10,6 +10,7 @@ import re
 import stat
 import sys
 import time
+import zlib
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import astuple, dataclass, replace
@@ -289,7 +290,7 @@ class Renames:
         busy = self.library.status()["state"] != "idle"
         rows, said, unknown = [] if busy else plan(self.library.films.values()), self.library.said(), self.library.unknown()
         unchecked = not self.library.known() and not any(s in self.library.answers for s in self.library.settings.on)
-        undo = {"at": self.batches[-1]["at"], "films": len(self.batches[-1]["films"]), "whole": self.batches[-1]["whole"]} if self.batches else None
+        undo = {"id": _id(self.batches[-1]), "at": self.batches[-1]["at"], "films": len(self.batches[-1]["films"]), "whole": self.batches[-1]["whole"]} if self.batches else None
         return {"busy": busy, "last": self.last, "undo": undo, "rows": [
             {"id": r.id, "code": r.code, "why": r.why, "films": [list(astuple(m)[:3]) for m in r.films], "beside": [[m.old, m.new] for m in r.beside],
              "doubt": "" if r.code in said else _doubt(r, unknown, unchecked)} for r in rows]}
@@ -301,9 +302,12 @@ class Renames:
             raise ValueError("沒有勾任何一部")
         self.library.alone("rename", lambda: self._do(wanted))
 
-    def undo(self) -> None:
+    def undo(self, which: str | None = None) -> None:
+        """which: the "id" of the state his button was drawn with. On a page that was left open it may stand for names that are not the latest any more."""
         if not self.batches:
             raise ValueError("沒有可以復原的")
+        if which is not None and which != _id(self.batches[-1]):
+            raise ValueError("這一頁打開以後又改過檔名，所以先沒有復原。請看過現在的紀錄再按一次")
         self.library.alone("rename", self._undo)
 
     def _do(self, wanted: set[str]) -> None:
@@ -354,6 +358,10 @@ class Renames:
                 self.last["films"] += not why
             self.library.job["done"] += 1
         return done
+
+
+def _id(batch: dict) -> str:
+    return f"{zlib.crc32(json.dumps(batch, sort_keys=True).encode()):08x}"
 
 
 def _note(code: str, moves: Iterable[Move]) -> dict:

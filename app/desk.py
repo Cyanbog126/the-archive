@@ -122,11 +122,11 @@ class Desk(Handler):
         return {"busy": self.library.mean(text_of(wish, "code"), text_of(wish, "number"))}
 
     def _rename(self, wish: dict) -> dict:
-        """{"act": "do", "ids": [...]} gives the ticked films of the list their new names, "undo" takes the last time back."""
+        """{"act": "do", "ids": [...]} gives the ticked films of the list their new names, {"act": "undo", "id": ...} takes the last time back."""
         act, ids = text_of(wish, "act"), wish.get("ids")
         self.streams.stop()  # Windows renames no file that is being read; a phone goes on by itself
         if act == "undo":
-            self.renames.undo()
+            self.renames.undo(text_of(wish, "id"))
         elif act == "do" and isinstance(ids, list) and all(isinstance(i, str) for i in ids):
             self.renames.start(ids)
         else:

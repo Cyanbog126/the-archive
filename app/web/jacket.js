@@ -10,7 +10,7 @@ let jacketHost = null, jacketSlot = null, jacketStill = null, jacketRun = 0;
 
 const jacketCalm = () => lessMotion() || isOuting();
 function jacketOf(el, cover) {  // cover: the open page has shown the same scan already, while the one in el may just have been drawn
-  const own = el?.querySelector?.('img'), img = own && cover && cover.src === own.src ? cover : own;
+  const own = el?.querySelector?.('img'), img = own && cover && cover.getAttribute('src') === (own.dataset.src || own.getAttribute('src')) ? cover : own;
   if (!img?.complete || !(img.naturalWidth >= 300) || jacketCalm()) return null;
   const shape = img.naturalWidth / img.naturalHeight, part = 'spine' in own.dataset ? 'spine' : own.classList.contains('pl') ? 'front' : null, at = own.parentElement ?? el;
   return part && shape > JACKET_SHAPE[0] && shape < JACKET_SHAPE[1] ? { part, src: img.src, code: el.dataset?.detailCode, at, box: at.getBoundingClientRect() } : null;

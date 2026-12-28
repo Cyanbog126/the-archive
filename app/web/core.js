@@ -114,26 +114,52 @@ const menu = (key, label, now, body, on = false) =>
   `<details class="menu${on ? ' menu-on' : ''}" data-menu="${key}"><summary><span class="menu-label">${label}</span>${now ? `<b class="menu-now">${esc(now)}</b>` : ''}</summary><div class="menu-list">${body}</div></details>`;
 const about = html => menu('about', '說明', '', `<div class="menu-text">${html}</div>`);
 const pageTools = (...tools) => `<div class="page-tools">${tools.join('')}</div>`;
-// A long list comes in parts: hundreds of cards at once cost time with every press. The first cards stand in the page, the rest follows
-// as soon as those are on the screen. A card is drawn when its turn comes, so it knows the latest that was seen.
-const LIST_FIRST = 60, LIST_STEP = 120;
-let listRest = [], listRun = 0;  // listRest: functions that draw what is still missing
-function longList(name, cards) {
-  listRest = cards.slice(LIST_FIRST);
-  return `<div class="${name}"${listRest.length ? ' aria-busy="true"' : ''}>${cards.slice(0, LIST_FIRST).map(draw => draw()).join('')}</div>`;
+// A long list is drawn only as far as he can see and a little further: thousands of cards at once cost time with every press and every line he scrolls.
+// The place of the rest is kept free, so that the scroll bar is as long as the whole list. A card is drawn when its turn comes, so it knows the latest that was seen.
+const LIST_FIRST = 60, LIST_STEP = 60, LIST_AHEAD = 2;  // LIST_AHEAD: this many screens below the window are ready
+let listRest = [], listDrawn = 0, listSoon = false;  // listRest: functions that draw what is still missing
+function longList(name, cards, first = LIST_FIRST) {
+  listRest = cards.slice(first);
+  listDrawn = cards.length - listRest.length;
+  return `<div class="${name}"${listRest.length ? ' data-more="1"' : ''}>${cards.slice(0, first).map(draw => draw()).join('')}</div>`;
 }
-function fillList() {  // the next part
-  const grid = document.querySelector('#view [aria-busy]'), part = listRest.slice(0, LIST_STEP);
-  listRest = listRest.slice(LIST_STEP);
+const listGrid = () => document.querySelector('#view [data-more]');
+function listReach(grid) {  // where the drawn part begins and ends in the window
+  const { top } = grid.getBoundingClientRect(), end = grid.lastElementChild?.getBoundingClientRect().bottom ?? top;
+  return { top, end, high: Math.max(0, end - top) };
+}
+function fillList(count = LIST_STEP) {  // the next ones
+  const grid = listGrid(), part = grid ? listRest.slice(0, count) : [];
+  listRest = grid ? listRest.slice(count) : [];
+  listDrawn += part.length;
   grid?.insertAdjacentHTML('beforeend', part.map(draw => draw()).join(''));
-  if (!listRest.length) grid?.removeAttribute('aria-busy');
+  if (!listRest.length && grid) { delete grid.dataset.more; grid.style.minHeight = ''; }
 }
-function fillLater(run = ++listRun) {  // a page drawn in the meantime has begun a run of its own
-  if (!listRest.length) return;
-  requestAnimationFrame(() => setTimeout(() => { if (run === listRun && listRest.length) { fillList(); fillLater(run); } }));
+const fillTo = i => { if (i >= listDrawn) fillList(Math.max(LIST_STEP, i + 1 - listDrawn)); };  // the card with this number is there afterwards
+function fillDown(y) {  // down to this line of the window. As many at a time as should do, going by those that are there
+  for (let grid; listRest.length && (grid = listGrid());) {
+    const { end, high } = listReach(grid);
+    if (end >= y) return;
+    fillList(high ? Math.max(LIST_STEP, Math.ceil((y - end) * listDrawn / high)) : LIST_STEP);
+  }
 }
+function keepFree() {
+  const grid = listRest.length ? listGrid() : null, high = grid ? listReach(grid).high : 0;
+  if (high) grid.style.minHeight = `${Math.round(high * (listDrawn + listRest.length) / listDrawn)}px`;
+  return high > 0;
+}
+function fillLater() {  // after a page was drawn, and whenever he has moved
+  if (listSoon || !listRest.length) return;
+  const grid = listGrid(), low = () => window.innerHeight * (1 + LIST_AHEAD), reach = grid && listReach(grid);
+  if (!reach?.high || reach.end >= low()) return;  // not in sight at all, or far enough
+  listSoon = true;
+  requestAnimationFrame(() => setTimeout(() => { listSoon = false; fillDown(low()); keepFree(); }));
+}
+window.addEventListener('scroll', fillLater, { passive: true });
+window.addEventListener('resize', () => { keepFree(); fillLater(); });
 function goDown(y) {  // down to where he was: the list has to reach that far first
-  while (listRest.length && document.documentElement.scrollHeight < y + window.innerHeight) fillList();
+  fillDown(y - window.scrollY + window.innerHeight);
+  keepFree();
   window.scrollTo(0, y);
 }
 const state = {

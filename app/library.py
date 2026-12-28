@@ -12,7 +12,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePath
 
 from . import aliases, config, edits, namesakes, nfo, page, pictures, subtitles, titles, works
 from .cache import Answers, FileFacts
@@ -63,6 +63,7 @@ class Library:
     def __init__(self, data: Path) -> None:
         self.data = data
         self.settings = config.load(data / "settings.json", IDS, tuple(s.id for s in ALL if s.on))
+        self.asked = object()  # another one as soon as folders or sources change: what is being looked up then is of no use any more
         self.codes: dict[str, str] = load_own(data / "codes.json")  # "full path|bytes" -> what the user said it is
         self.chosen: dict[str, dict] = load_own(data / "copies.json")  # code -> {"path", "bytes"} of the first file of the copy that plays, when the user chose one
         self.meant: dict[str, str] = load_own(data / "namesakes.json")  # code -> FANZA's number of the film the user meant, where several have that code
@@ -82,7 +83,7 @@ class Library:
         self.job = {"state": "idle", "files": 0, "done": 0, "total": 0, "error": ""}
         self.again = self.scan_wanted = self.closing = False
         self.fetching = {"state": "", "done": 0, "total": 0, "said": ""}  # the weekly file of r18.dev; people can go on meanwhile
-        self.arriving: Callable[[], tuple[str, ...]] = tuple  # files that are only partly there; downloads.py knows of them
+        self.arriving: Callable[[], Callable[[str, int], bool]] = lambda: lambda path, size: False  # which files are only partly there; downloads.py knows
         self.result = self._scoped(self.result, self.settings.folders)
         self._build({})
 
@@ -123,7 +124,10 @@ class Library:
             if self.job["state"] == "rename" and (folders or nfo_changed):
                 raise ValueError("正在改名，請稍後再變更片庫")
             config.save(self.data / "settings.json", settings)
+            looks = replace(settings, outing=before.outing) != before
             self.settings = before if settings == before else settings
+            if looks:
+                self.asked = object()
             left = self._scoped(self.result, settings.folders)
             if left != self.result:  # what lay in a folder he took away goes at once; the rest keeps its titles and covers while the scan runs
                 self.result = replace(left, locked=0)  # nobody knows how many of them lay there; the scan that begins now counts again
@@ -132,7 +136,7 @@ class Library:
                 save_json(self.data / "cache" / "details.json", {c: d for c, d in details.items() if c in codes}, small=True)
                 self._build({})
                 save_json(self.data / "library.json", asdict(self.result), small=True)
-            if replace(settings, outing=before.outing) != before:
+            if looks:
                 self.start(folders=folders or nfo_changed)
         return self.choices()
 
@@ -169,6 +173,10 @@ class Library:
                 except OSError:
                     save_json(self.data / "codes.json", self.codes)
                     raise
+        if film in self.films and film in self.chosen and code not in ("", NOT_MINE, film) and code not in self.chosen and code not in self.films:
+            chosen = {code if c == film else c: wish for c, wish in self.chosen.items()}
+            save_json(self.data / "copies.json", chosen)
+            self.chosen = chosen
         self.codes = codes
         return code
 
@@ -336,17 +344,18 @@ class Library:
     def renamed(self, code: str, names: dict[str, str]) -> None:
         """Files of a film have another name now, old path -> new path. It goes on playing, nothing is read again, and what the user said about a file
         holds for the new name as well; the old one keeps it too, as he may take it back."""
-        film = self.films.get(code)
         for old, new in names.items():
             self.facts.renamed(old, new)
-        if not film:
-            return
-        files = {f.path: f for f in (*film.files, *film.others)}
-        said = {_file_key(new, files[old].bytes): self.codes[key] for old, new in names.items()
-                if old in files and (key := _file_key(old, files[old].bytes)) in self.codes}
+        said = {_file_key(names[path], size): told for key, told in self.codes.items() for path, _, size in [key.rpartition("|")] if path in names}
         if said:
             self.codes = {**self.codes, **said}
             save_json(self.data / "codes.json", self.codes)
+        film = self.films.get(code)
+        if not film or not any(f.path in names for f in (*film.files, *film.others)):  # it has another code since: he takes back an older name
+            film = next((f for f in self.films.values() if any(one.path in names for one in (*f.files, *f.others))), None)
+        if not film:
+            return
+        code = film.code
         paths = lambda rows: tuple(names.get(p, p) for p in rows)  # noqa: E731
         copies = (replace(c, files=tuple(replace(f, path=names.get(f.path, f.path)) for f in c.files), subs=paths(c.subs), ja_subs=paths(c.ja_subs)) for c in film.copies)
         self.films[code] = replace(film, copies=tuple(copies), nfo=names.get(film.nfo, film.nfo), pictures=paths(film.pictures))
@@ -400,13 +409,13 @@ class Library:
                 if folders:
                     self._scan()
                 if retry and not folders and not self.again:
-                    settings = self.settings
+                    asked = self.asked
                     film = self.films.get(retry)
                     if film:
                         answers = {retry: self._offline(film)}
                         self._ask_sites(answers, force=True)
                         with self.lock:
-                            if settings is self.settings:
+                            if asked is self.asked:
                                 self._refresh(film)
                 else:
                     self._look()
@@ -423,7 +432,8 @@ class Library:
 
     def _scan(self) -> None:
         self.job = {**self.job, "state": "scan"}
-        settings, files = self.settings, []
+        with self.lock:
+            settings, asked, files = self.settings, self.asked, []
 
         def said(path: str, size: int) -> str:
             files.append((path, size))
@@ -434,8 +444,12 @@ class Library:
                       runtime=lambda code: (r18.look_up(code) or {}).get("runtime", 0) if "r18" in settings.on else 0,
                       measure=lambda path: self.facts.get("video", path, lambda p: measure(Path(p))), seen=lambda n: self.job.update(files=n), arriving=self.arriving(),
                       may_open=(lambda path: os.access(path, os.R_OK)) if config.server() else lambda path: True)
+        partly = self.arriving()  # a move that began meanwhile
         with self.lock:
-            if settings is not self.settings:
+            if asked is not self.asked:
+                self.scan_wanted = self.again = True
+                return
+            if any(partly(PurePath(path).as_posix(), size) for path, size in files):
                 self.scan_wanted = self.again = True
                 return
             if self._moved(files, tuple(report.unreadable)):
@@ -508,7 +522,8 @@ class Library:
 
     def _look(self) -> None:
         """First what is on this computer, then the page, then the web sites for what is still missing, then the page again."""
-        settings, films, found = self.settings, self.result.films, {}
+        with self.lock:
+            settings, asked, films, found = self.settings, self.asked, self.result.films, {}
         self.job = {**self.job, "state": "look", "total": len(films), "done": 0}
         away = self.result.unreadable + tuple(root for root in settings.folders if not os.path.isdir(disk_path(root)))
         self.facts.away = _below(away)
@@ -518,13 +533,13 @@ class Library:
         self.facts.save()
         self.job = {**self.job, "state": "build"}
         with self.lock:
-            if settings is not self.settings:
+            if asked is not self.asked:
                 return
             self._build(found)
         if self._ask_sites(found):
             self.job = {**self.job, "state": "build"}
             with self.lock:
-                if settings is self.settings:
+                if asked is self.asked:
                     self._build(found)
 
     def _offline(self, film: Film) -> dict[str, dict]:

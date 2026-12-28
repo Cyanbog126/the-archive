@@ -213,3 +213,4 @@ a.tag:hover { color: var(--accent); }
   .card.person { grid-template-columns: 56px minmax(0, 1fr); }
   .face { width: 56px; height: 56px; }
 }
+[data-more] { align-content: start; }  /* core.js keeps the place of what is not drawn yet; the rows that are there do not spread over it */

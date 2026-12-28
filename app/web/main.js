@@ -103,6 +103,7 @@ document.addEventListener('keydown', e => {
     if (flipKey(e)) e.preventDefault();
     return;
   }
+  if (e.key === 'End' && !typing && !playerOpen && !detailState.open && !lbState.open) fillDown(Infinity);  // the browser goes there next
   if (e.key === '/' && !typing && !playerOpen && !detailState.open && !lbState.open && !e.metaKey && !e.ctrlKey && !e.altKey) {
     e.preventDefault(); setSearch(true); return;
   }
@@ -150,6 +151,7 @@ askJob();
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') { loadWatch(); askJob(); } else watchPlayer?.saveProgress();  // iOS may throw the page away from here on, without pagehide
 });
+if (PHONE) setInterval(() => { if (document.visibilityState === 'visible') askOutingAuto(); }, OUTING_ASK_MS);
 window.addEventListener('pagehide', cancelPlayPoll);
 window.addEventListener('pageshow', e => { if (e.persisted) loadWatch(); });
 document.body.addEventListener('click', e => { if (e.target.closest('[data-fresh]')) { keepPlace(); location.reload(); } });

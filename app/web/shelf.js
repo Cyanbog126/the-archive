@@ -21,14 +21,16 @@ function libKeepPlace(change) {
   const from = edge(), low = lowerEdge(), inSight = window.scrollY > listTop() ? titles().filter(([, top, bottom]) => bottom > from && top < low) : [];
   const seen = [...inSight.filter(([, top]) => top >= from), ...inSight.filter(([, top]) => top < from)];  // whole ones first; on a phone on its side there may be none
   change();
-  while (seen.length && listRest.length && !titles().some(([code]) => code === seen[0][0])) fillList();  // it may stand further down than the list is drawn yet
+  const first = seen.find(([code]) => libOrder.includes(code));
+  if (first) fillTo(libOrder.indexOf(first[0]) + 1);  // it may stand further down than the list is drawn yet
   const now = new Map(titles().reverse());  // a title stands once
   const kept = seen.find(([code]) => now.has(code));
   if (kept) goDown(window.scrollY + now.get(kept[0]) - Math.max(kept[1], edge())); else toListTop();
 }
+const libDraw = code => { fillTo(libOrder.indexOf(code) + 1); keepFree(); };  // + 1: 抽一本 stands first on the shelf
 // He has gone on to this title on its page: the list behind comes along, so that closing the page finds it. -> its cover or spine
 function libShow(code) {
-  while (listRest.length && !jacketSlotOf(code)) fillList();
+  libDraw(code);
   const slot = jacketSlotOf(code), at = slot?.getBoundingClientRect?.();
   if (at && (at.top < libEdge() || at.bottom > lowerEdge())) slot.scrollIntoView({ block: 'center' });
   return slot;
@@ -37,8 +39,47 @@ function libSpine(r) {
   const t = libTitle(r), seen = seenOf(r), title = t.title_zh || t.title;
   const name = [r.code, title, seen === 'unseen' ? '' : LIB_WATCH_SEG[seen]].filter(Boolean).join('，');
   const foot = `<span class="spine-code" aria-hidden="true">${esc(r.code)}</span>`;
-  return `<button class="spine" type="button" style="${tone(r.code)}" data-detail-code="${esc(r.code)}" aria-label="${esc(name)}">${foot}<span class="spine-title" aria-hidden="true">${esc(title)}</span>${t.cover ? `<img loading="lazy" src="${esc(t.cover)}" data-fallback="" data-spine alt="">` : ''}${seenBar(seenPart(WATCH[r.code]))}</button>`;
+  return `<button class="spine" type="button" style="${tone(r.code)}" data-detail-code="${esc(r.code)}" aria-label="${esc(name)}">${foot}<span class="spine-title" aria-hidden="true">${esc(title)}</span>${t.cover ? `<img decoding="async" data-src="${esc(t.cover)}" data-fallback="" data-spine alt="">` : ''}${seenBar(seenPart(WATCH[r.code]))}</button>`;
 }
+// A window full of spines is some hundred whole scans, and a browser that is left to it fetches those of the next screens as well. So a spine gets its
+// picture when it is in sight or nearly, a few at a time; one that has passed before its turn is left out. In 外出模式 the pictures are hidden and never in sight.
+// Every picture that comes has the window painted anew, so none are fetched while the shelf rushes by: code and title are there meanwhile.
+const SPINES_AT_ONCE = 12, SPINES_NEAR = '300px 0px', SPINES_RUSH = 1.5, SPINES_CALM_MS = 120, SPINE_WAIT_MS = 10_000;  // RUSH: pixels in a millisecond; WAIT: a host that says nothing keeps a place no longer
+const spineWait = new Set();
+let spinesComing = 0, spinesRush = 0, spinesAt = [0, 0];  // spinesRush: the timer that ends it
+function spineLoad(img) {
+  const src = img.dataset.src;
+  spineWait.delete(img);
+  if (!src) return;
+  spineEye?.unobserve(img);
+  delete img.dataset.src;
+  spinesComing++;
+  const ends = new AbortController(), done = () => { if (ends.signal.aborted) return; ends.abort(); clearTimeout(late); spinesComing--; spineNext(); };
+  const late = setTimeout(done, SPINE_WAIT_MS);
+  for (const type of ['load', 'error']) img.addEventListener(type, done, { signal: ends.signal });
+  img.src = src;
+}
+function spinesMoved() {
+  const [y, t] = spinesAt, now = performance.now();
+  spinesAt = [window.scrollY, now];
+  if (Math.abs(window.scrollY - y) < SPINES_RUSH * (now - t)) return;
+  clearTimeout(spinesRush);
+  spinesRush = setTimeout(() => { spinesRush = 0; spineNext(); }, SPINES_CALM_MS);
+}
+window.addEventListener('scroll', spinesMoved, { passive: true });
+function spineNext() {
+  for (const img of spineWait) {
+    if (isOuting() || spinesRush || spinesComing >= SPINES_AT_ONCE) return;  // 外出模式 may have come on a moment ago, before the observer has seen it
+    if (img.isConnected) spineLoad(img); else spineWait.delete(img);
+  }
+}
+const spineEye = typeof IntersectionObserver === 'function' ? new IntersectionObserver(seen => {
+  for (const { target, isIntersecting } of seen) if (isIntersecting) spineWait.add(target); else spineWait.delete(target);
+  spineNext();
+}, { rootMargin: SPINES_NEAR }) : null;
+if (spineEye) new MutationObserver(records => {
+  for (const { addedNodes } of records) for (const el of addedNodes) el.querySelectorAll?.('img[data-src]').forEach(img => spineEye.observe(img));
+}).observe(document.body, { childList: true, subtree: true });
 // As in the list at the side
 const shelfOrder = (owned, turn) => (x, y) => (y === LIB_PARTIAL) - (x === LIB_PARTIAL) || libGroupRank(x) - libGroupRank(y) ||
   turn * ((owned[y] || 0) - (owned[x] || 0)) || x.localeCompare(y, 'ja');
@@ -54,12 +95,13 @@ function libGrouped(rows, turn = 1) {  // -> [[group, its rows], ...]; turn -1 =
   rows.forEach(r => { const g = groupOf(r); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); });
   return [...groups].sort(([x], [y]) => order(x, y));
 }
+// About as many spines as fill the window, so that it is full at once
+const shelfScreen = () => Math.ceil(window.innerWidth / 22) * Math.ceil(window.innerHeight / 290);
 function libShelf(rows) {
-  const shelve = ([g, own]) => {  // her name never stands alone at the end of a board: it travels with her first title
-    const [first, ...rest] = own.map(libSpine);
-    return `<div class="shelf-start">${shelfCard(g, own)}${first}</div>${rest.join('')}`;
-  };
-  return `<div class="shelf">${shelfDraw()}${libStand(libGrouped(rows)).map(shelve).join('')}<div class="spine-peek" aria-hidden="true" hidden></div></div>`;
+  // Her name never stands alone at the end of a board: it travels with her first title
+  const shelve = ([g, own]) => own.map((r, i) => () => i ? libSpine(r) : `<div class="shelf-start">${shelfCard(g, own)}${libSpine(r)}</div>`);
+  const front = () => `${shelfDraw()}<div class="spine-peek" aria-hidden="true" hidden></div>`;
+  return longList('shelf', [front, ...libStand(libGrouped(rows)).flatMap(shelve)], shelfScreen());
 }
 function libCovers(rows) {  // one grid, or by actress as on the shelf
   const byActress = ([g, own]) => own.map((r, i) => () => (i ? '' : `<h3 class="lib-group">${shelfCard(g, own, 'lib-group-name')}</h3>`) + libCard(r));
@@ -153,7 +195,9 @@ async function drawTitle(again = false) {
       await putJacketBack();
       if (left()) return;
     }
+    if (!who) libDraw(code);
     const spine = jacketSlotOf(code), picture = spine?.querySelector?.('img');
+    if (picture && !jacketCalm()) spineLoad(picture);  // it flies out only with its picture
     spine?.scrollIntoView(who ? { block: 'nearest', inline: 'center' } : { block: 'center' });
     if (picture?.complete === false) await pictureComes(picture);
     if (left()) return;

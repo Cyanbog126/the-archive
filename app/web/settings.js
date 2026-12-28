@@ -111,7 +111,7 @@ async function askFolder() {  // the window everybody knows; the list in the pag
 }
 function addFolder(path) {
   document.getElementById('msg').hidden = true;  // what the last choice was told
-  if (!FOLDERS.includes(path)) { saveSettings({ folders: [...FOLDERS, path] }); return; }
+  if (!FOLDERS.includes(path)) { saveSettings({ folder_add: path }); return; }
   alertBox('這個資料夾已經加過了');
   showPicker();
 }
@@ -121,18 +121,18 @@ async function pickFolder(path) {
   picker = null;
   if (whose === 'films') addFolder(path); else showPicker();
 }
-async function saveSettings(change) {
-  const said = await send('/api/settings', change);
-  if (!said) return;
-  FOLDERS.splice(0, FOLDERS.length, ...said.folders);
-  SOURCES.splice(0, SOURCES.length, ...said.sources);
-  render();
-  askJob();  // the program looks again by itself
-}
-function moveSource(id, step) {
-  const order = SOURCES.map(s => s.id), from = order.indexOf(id);
-  order.splice(from + step, 0, ...order.splice(from, 1));
-  saveSettings({ sources: order, on: SOURCES.filter(s => s.on).map(s => s.id) });
+// One thing at a time, never a list: this page may be older than another one, see _one() in config.py. And one after the other: the page is drawn after the
+// last one only, or an answer that comes late would show a box the way it was before he pressed it.
+let settingsSaved = Promise.resolve(), settingsAsked = 0;
+function saveSettings(change) {
+  const n = ++settingsAsked;
+  return settingsSaved = settingsSaved.then(async () => {
+    const said = await send('/api/settings', change);
+    if (said) { FOLDERS.splice(0, FOLDERS.length, ...said.folders); SOURCES.splice(0, SOURCES.length, ...said.sources); }
+    if (n !== settingsAsked) return;
+    if (said || change.switch) render();  // refused: the box goes back to what holds
+    askJob();  // the program looks again by itself
+  });
 }
 // The page he sees is the one of the last scan. When there is a newer one he gets it at his own time, only the first one opens by itself.
 function newPage() {
@@ -146,15 +146,21 @@ function jobBegins(what) {  // he has just started it; how far it is comes with 
   job = { ...job, state: what, files: 0, done: 0, total: 0, error: '' };
   askJob();
 }
+let jobAsks = 0;  // only the answer to the last question counts, and only it asks again
+const JOB_BACK_MS = 5000;
 async function askJob() {
   clearTimeout(jobTimer);
-  const ran = jobRuns(), saves = outingSaves;
+  const ran = jobRuns(), saves = outingSaves, n = ++jobAsks;
   try {
-    const r = await reach('/api/status');
-    if (r.ok) ({ weekly = weekly, ...job } = await r.json());
+    const r = await reach('/api/status'), said = r.ok && await r.json();
+    if (n !== jobAsks) return;
+    if (said) ({ weekly = weekly, ...job } = said);
     setLinksOn(!!job.links); setMkvOn(!!job.mkv);
-    if (saves === outingSaves && typeof job.outing === 'boolean') globalThis.keepOutingAuto?.(job.outing);
-  } catch (e) { return; }  // the program was closed; the next press says so
+    hearOuting(job.outing, saves);
+  } catch (e) {  // the program was closed, or one answer got lost
+    if (n === jobAsks && (jobRuns() || weeklyRuns())) jobTimer = setTimeout(askJob, JOB_BACK_MS);
+    return;
+  }
   const at = document.querySelector('[data-job]'), scan = document.querySelector('[data-scan]'), file = document.querySelector('[data-weekly]');
   if (at) at.innerHTML = jobHtml();
   showStart();
@@ -222,9 +228,9 @@ function settingsClick(e) {  // -> whether the press was for this page
     || press('pick-close', () => { picker = null; showPicker(); })
     || press('folder-ask', askFolder)
     || press('folder-add', d => pickFolder(d.folderAdd))
-    || press('folder-remove', d => saveSettings({ folders: FOLDERS.filter(f => f !== d.folderRemove) }))
-    || press('source-up', d => moveSource(d.sourceUp, -1))
-    || press('source-down', d => moveSource(d.sourceDown, 1))
+    || press('folder-remove', d => saveSettings({ folder_remove: d.folderRemove }))
+    || press('source-up', d => saveSettings({ move: [d.sourceUp, -1] }))
+    || press('source-down', d => saveSettings({ move: [d.sourceDown, 1] }))
     || press('update', () => checkProgram(e.target.closest('[data-update]')))
     || press('logout', async () => { if (!await send('/api/logout', {})) return; try { localStorage.removeItem('shelf-key'); } catch {} location.reload(); })
     || press('support', copySupport)
@@ -236,7 +242,7 @@ function settingsClick(e) {  // -> whether the press was for this page
     || press('links-send', sendLinks)
     || startClick(press)
     || press('ren-do', () => renAct({ act: 'do', ids: renPicked().map(r => r.id) }))
-    || press('ren-undo', () => renAct({ act: 'undo' }))
+    || press('ren-undo', d => renAct({ act: 'undo', id: d.renUndo }))
     || press('ren-all', renAll)
     || press('ren-more', () => renMore(e.target.closest('[data-ren-more]')))
     || press('openlist-tool', d => openlistAct({ act: 'choose', tool: d.openlistTool }))
@@ -252,7 +258,7 @@ function settingsChange(e) {
   if (linksChange(e) || renChange(e)) return;
   const id = e.target.dataset?.source;
   if (!id) return;
-  saveSettings({ sources: SOURCES.map(s => s.id), on: SOURCES.filter(s => (s.id === id ? e.target.checked : s.on)).map(s => s.id) });
+  saveSettings({ switch: { [id]: e.target.checked } });
 }
 function settingsSubmit(e) {
   if (e.target.matches('.pick-path')) { e.preventDefault(); openPicker(e.target.path.value.trim()); }

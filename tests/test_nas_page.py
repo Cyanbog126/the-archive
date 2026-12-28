@@ -1,6 +1,7 @@
 """What the page says and offers when the program runs on a NAS."""
 import errno
 import re
+from pathlib import Path
 
 from app import config, rename
 from test_first_start import data
@@ -115,3 +116,10 @@ def test_whoever_is_not_known_any_more_goes_to_the_first_page():
 })();"""
     to = run_page(js, on_a_nas(), {"shelf-key": "abc"})
     assert len(to) == 8 and set(to.values()) == {"/login"}
+
+
+def test_every_question_of_the_page_goes_through_reach():
+    """reach() adds the key of this browser. A plain fetch works on a PC and is refused on a NAS, without a word."""
+    web = Path(__file__).parent.parent / "app" / "web"
+    plain = [f"{file.name}: {line.strip()[:80]}" for file in sorted(web.glob("*.js")) for line in file.read_text("utf-8").splitlines() if "fetch(" in line]
+    assert len(plain) == 1 and plain[0].startswith("core.js: const r = await fetch(path,"), plain

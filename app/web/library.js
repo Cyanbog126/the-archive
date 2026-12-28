@@ -391,5 +391,6 @@ function render(y = window.scrollY) {  // y: where he is going to stand, so a lo
   if (matrixScroll) { const mx = host.querySelector('.ana-matrix-scroll'); if (mx) mx.scrollLeft = matrixScroll; }
   if (menuKey) host.querySelector(`details.menu[data-menu="${menuKey}"] > summary`)?.focus({ preventScroll: true });
   syncBar();
+  keepFree();
   fillLater();
 }
