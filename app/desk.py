@@ -15,6 +15,7 @@ from .watch import Watch
 class Desk(Handler):
     door: Door
     renames: Renames
+    keeps_pictures = True  # films in a NAS: a window of spines is some hundred files, and each time they came anew
 
     def hosts(self) -> tuple[str, ...]:
         return tuple(f"{name}:{self.server.server_port}" for name in ("127.0.0.1", "localhost"))

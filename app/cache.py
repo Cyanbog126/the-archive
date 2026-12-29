@@ -36,6 +36,11 @@ class FileFacts:
         self.used[key] = old
         return old[2]
 
+    def stamp(self, kind: str, path: str) -> str:
+        """Size and date the file had when it was read, without another look at the disk; "" when it never was."""
+        old = self.used.get(f"{kind}:{path}") or self.kept.get(f"{kind}:{path}")
+        return f"{old[0]}:{old[1]}" if isinstance(old, list) and len(old) == 3 else ""
+
     def renamed(self, old: str, new: str) -> None:
         """A file that only has another name need not be read again."""
         for kind in KINDS:

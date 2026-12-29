@@ -547,7 +547,7 @@ class Library:
         out, same = {}, []
         if "nfo" in self.settings.on:
             beside = pictures.choose([(p, tuple(size) if (size := self.facts.get("picture", p, lambda p: pictures.size(Path(p)))) else None) for p in film.pictures])
-            out["nfo"] = {**((self._read_nfo(film.nfo) if film.nfo else None) or {}), **{kind: _picture_url(film.code, kind, path) for kind, path in beside.items()}}
+            out["nfo"] = {**((self._read_nfo(film.nfo) if film.nfo else None) or {}), **{kind: _picture_url(film.code, kind, path, self.facts.stamp("picture", path)) for kind, path in beside.items()}}
             self.pictures[film.code] = beside
         if "r18" in self.settings.on:
             out["r18"] = r18.look_up(film.code) or {}
@@ -741,9 +741,9 @@ def _there(path: str) -> bool:
     return os.path.isabs(path) and os.path.lexists(disk_path(path))
 
 
-def _picture_url(code: str, kind: str, path: str) -> str:
-    """With a mark that changes when the picture is another one, as browsers keep pictures."""
-    return f"/picture/{code}/{kind}?{hashlib.sha256(path.encode()).hexdigest()[:8]}"
+def _picture_url(code: str, kind: str, path: str, stamp: str) -> str:
+    """With a mark that changes when the picture is another one, or the same file with other content (stamp), as browsers keep pictures."""
+    return f"/picture/{code}/{kind}?{hashlib.sha256(f'{path}|{stamp}'.encode()).hexdigest()[:8]}"
 
 
 def _complete(details: dict) -> bool:

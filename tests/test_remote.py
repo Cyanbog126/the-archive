@@ -280,6 +280,20 @@ def test_a_phone_does_not_learn_the_account(owner, disk):
     assert status == 503 and "沒有權限" in json.loads(body)["error"] and "帳號" not in json.loads(body)["error"]
 
 
+def test_the_browser_keeps_the_pictures_only_of_who_is_logged_in(owner, disk):
+    disk.picture("ABC-123.jpg")
+    owner.library.start()
+    finished(owner.library)
+    status, picture, headers = owner.get("/picture/ABC-123/cover")
+    assert status == 200 and headers["Cache-Control"].startswith("private, max-age=")
+    for who in (owner.head, {**owner.head, "Cookie": "shelf-owner=guess"}):
+        status, body, headers = owner("GET", "/picture/ABC-123/cover", None, who)
+        assert status == 401 and body != picture and headers["Cache-Control"] == "no-store"
+    owner.act("/api/logout", {})
+    status, body, headers = owner.get("/picture/ABC-123/cover")
+    assert status == 401 and body != picture and headers["Cache-Control"] == "no-store"
+
+
 def test_log_out(owner):
     assert owner.act("/api/logout", {}) == (200, {"ok": True})
     assert owner.get("/api/status")[0] == 401 and "輸入管理密碼" in owner.get("/")[1].decode()

@@ -73,6 +73,12 @@ def test_starts_without_asking_the_network_for_a_name(data, monkeypatch):
     server.server_close()
 
 
+def test_the_computer_keeps_the_pictures_beside_the_films(site):
+    status, _, headers = site("GET", "/picture/ABC-123/cover")
+    assert status == 200 and headers["Cache-Control"].startswith("private, max-age=")
+    assert site("GET", "/picture/DUNE-007/cover")[2]["Cache-Control"] == "no-store"  # none there: it may come later
+
+
 def test_a_second_copy_cannot_take_the_same_port(site):
     with pytest.raises(OSError):
         serve(site.library, site.watch, site.downloads, site.door, site.port)
