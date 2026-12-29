@@ -69,6 +69,7 @@ def test_a_phone_sees_plays_and_marks(site, phone, monkeypatch):  # noqa: F811
     status, body, headers = phone.get("/video/ABC-123/1.mp4", Range="bytes=0-99")
     assert (status, len(body)) == (206, 100)
     assert phone.get("/subs/ABC-123/1.vtt")[1].startswith(b"WEBVTT") and phone.get("/picture/ABC-123/cover")[0] == phone.get("/comic/scene-1.webp")[0] == 200
+    assert phone.get("/picture/ABC-123/cover")[2]["Cache-Control"] == "no-store"
     assert phone.act("/api/play", {"code": "ABC-123"})[1]["parts"][0]["zh"]
     assert phone.act("/api/watch", {"code": "ABC-123", "action": "part-progress", "pos": 5, "dur": 10, "part": 1, "parts": 2})[0] == 200
     assert json.loads(site("GET", "/api/watch")[1])["ABC-123"]["pos"] == 5  # the computer goes on from there

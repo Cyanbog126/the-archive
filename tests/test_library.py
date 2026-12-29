@@ -54,6 +54,21 @@ def test_choosing_a_folder_brings_the_library(library, disk):
     assert sorted(names["山田花子（田中花子）"]) == ["ABC-123", "DUNE-007"] and page["about"]["version"] == library.status()["version"]
 
 
+def test_a_picture_with_other_content_gets_another_address(library, disk, data):
+    cover = lambda lib: next(t["cover"] for t in shown(lib)["titles"] if t["code"] == "DUNE-007")  # noqa: E731
+    path, first = library.picture("DUNE-007", "cover"), cover(library)
+    library.start()
+    assert cover(finished(library)) == first == cover(Library(data))  # nothing happened to it: what the browser kept still counts
+    path.write_bytes(path.read_bytes() + b"other")
+    library.start()
+    second = cover(finished(library))
+    assert second != first and second.startswith("/picture/DUNE-007/cover?")
+    away = disk.root.with_name("away")
+    disk.root.rename(away)
+    library.start()
+    assert cover(finished(library)) == second  # the disk is only away
+
+
 def test_nothing_in_the_folders_changes(library, disk):
     before = disk.state()
     library.start()

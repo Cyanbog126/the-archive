@@ -22,6 +22,7 @@ from .watch import Watch, valid
 
 MOST_BODY = 1 << 20
 MOST_WORDS = 8192  # letters of anything but a pasted page
+PICTURE_SECONDS = 30 * 86400  # a picture that changes gets another address (library._picture_url)
 CODE = r"([A-Z0-9][A-Z0-9-]{1,40})"
 PICTURE = re.compile(rf"/picture/{CODE}/(cover|thumb)")
 VIDEO = re.compile(rf"/video/{CODE}/(\d{{1,2}})\.mp4")
@@ -46,6 +47,7 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version, sys_version = "shelf", ""  # nobody in the network need know which Python this is
     timeout = 60
+    keeps_pictures = False  # whether the browser may keep those that lie beside the films: a phone does not, it goes about with its owner
     library: Library
     watch: Watch
     downloads: Downloads
@@ -148,7 +150,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.library.picture(code, kind)
         if not path:
             raise Refused(404, "沒有圖片")
-        self._send(200, disk_path(path).read_bytes(), pictures.KINDS[path.suffix.lower()], {"Cache-Control": "no-store"})
+        self._send(200, disk_path(path).read_bytes(), pictures.KINDS[path.suffix.lower()],
+                   {"Cache-Control": f"private, max-age={PICTURE_SECONDS}" if self.keeps_pictures else "no-store"})
 
     def _drawing(self, path: Path) -> None:
         if not path.is_file():
